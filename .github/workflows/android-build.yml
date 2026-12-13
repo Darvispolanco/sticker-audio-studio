@@ -1,7 +1,7 @@
 name: Build Sticker Audio Studio Android
 on:
   push:
-    branches: [main, feature/animated-sound-sticker-packs, feature/native-android-webview-app]
+    branches: [main, feature/animated-sound-sticker-packs, feature/native-android-webview-app, feature/manual-square-video-crop]
     paths:
       - 'android/**'
       - 'src/**'
