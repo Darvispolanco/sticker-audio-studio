@@ -97,6 +97,8 @@ function App(){
    for(let i=0;i<queue.length;i++){
     try{await createOneSticker(queue[i].file,i,queue.length,queue[i].settings);created.push(queue[i].file.name);setProgress(Math.round(((i+1)/queue.length)*100));setStatus('Sticker '+(i+1)+' de '+queue.length+' creado.');}
     catch(e){failures.push(e.message);}
+    // Reciclar el motor cada tres conversiones limita la memoria acumulada en teléfonos.
+    if((i+1)%3===0&&ffmpegRef.current){try{ffmpegRef.current.terminate()}catch{}ffmpegRef.current=null;}
    }
   }finally{
    if(ffmpegRef.current){try{ffmpegRef.current.terminate()}catch{}ffmpegRef.current=null;}
