@@ -103,6 +103,7 @@ function App(){
    const manifest={sticker_packs:[{identifier:'sax_'+Date.now().toString(36),name:packName.trim().slice(0,128)||'Mis stickers',publisher:'Sticker Audio Studio',tray_image_file:'tray.png',image_data_version:String(Date.now()),animated_sticker_pack:true,stickers:entries}]};
    zip.file('contents.json',JSON.stringify(manifest,null,2));
    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
+   if(window.AndroidStickerStudio&&blob.size>20*1024*1024)throw new Error('El paquete supera 20 MB. Reduce el número de stickers o la duración del audio y vuelve a prepararlo.');
    const file=new File([blob],(packName.trim().replace(/[^a-z0-9_-]/gi,'_')||'stickers')+'.zip',{type:'application/zip'});
    setPendingPackage({blob,name:file.name});
    if(window.AndroidStickerStudio?.importZipBase64){
