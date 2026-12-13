@@ -105,6 +105,23 @@ function App(){
    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
    const file=new File([blob],(packName.trim().replace(/[^a-z0-9_-]/gi,'_')||'stickers')+'.zip',{type:'application/zip'});
    setPendingPackage({blob,name:file.name});
+   if(window.AndroidStickerStudio?.importZipBase64){
+    setPackStatus('Transfiriendo el paquete a la aplicación Android…');
+    const encoded=await new Promise((resolve,reject)=>{
+     const reader=new FileReader();
+     reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');
+     reader.onerror=()=>reject(new Error('No se pudo preparar el archivo para la aplicación.'));
+     reader.readAsDataURL(blob);
+    });
+    const nativeResult=window.AndroidStickerStudio.importZipBase64(file.name,encoded);
+    if(nativeResult==='OK'){
+     setPendingPackage(null);
+     setPackStatus('Paquete importado directamente en Sticker Audio Studio. Abre Mis paquetes y pulsa Agregar paquete a WhatsApp.');
+    }else{
+     setPackStatus(String(nativeResult||'No se pudo importar el paquete.')+' Puedes usar Importar ZIP desde la aplicación para seleccionar el archivo manualmente.');
+    }
+    return;
+   }
    if(navigator.share&&navigator.canShare?.({files:[file]})){
     try{
      await navigator.share({title:packName,text:'Paquete de stickers animados con sonido para Sticker Audio Studio',files:[file]});
@@ -139,7 +156,7 @@ function App(){
  <div className="collection-head"><b>{stickers.length} / 30 stickers</b><small>Se necesitan 3 para importar un paquete.</small></div>
  {stickers.length===0?<div className="empty-collection">Todavía no hay stickers guardados. Crea el primero arriba.</div>:<div className="sticker-grid">{stickers.map((s,i)=><article className="sticker-card" key={s.id}><img src={s.imageUrl} alt={s.name}/><b>{s.name}</b><small><Volume2/> Audio asociado · {(s.imageBlob.size/1024).toFixed(0)} KB WebP</small><button onClick={()=>removeSticker(s.id)}><Trash2/> Eliminar</button></article>)}</div>}
  <Step n="05" title="Crea tu paquete para WhatsApp" desc="Todos los elementos serán stickers animados y cada uno llevará su propio audio."/>
- <div className="export"><label className="field-label">Nombre del paquete</label><input className="text-field" value={packName} onChange={e=>setPackName(e.target.value)} maxLength="128"/><div className="native-note"><b>{stickers.length<3?'Faltan '+(3-stickers.length)+' stickers':'Paquete listo para preparar'}</b><p>WhatsApp exige de 3 a 30 stickers animados por paquete. La aplicación Android complementaria recibe el paquete y lo registra mediante el ContentProvider oficial.</p></div><button className="create-button" disabled={packBusy||stickers.length<3||stickers.length>30} onClick={createPackage}>{packBusy?<><LoaderCircle className="spin"/> Preparando paquete…</>:<><PackagePlus/> Compartir paquete con Sticker Audio Studio</>}</button>{packStatus&&<p className="success"><Check/> {packStatus}</p>}{pendingPackage&&<button className="audio-pick" onClick={downloadPendingPackage}><i><Download/></i><span><b>Descargar paquete ZIP</b><small>Descarga manual iniciada por ti para evitar el bloqueo de Android.</small></span><Download/></button>}</div>
+ <div className="export"><label className="field-label">Nombre del paquete</label><input className="text-field" value={packName} onChange={e=>setPackName(e.target.value)} maxLength="128"/><div className="native-note"><b>{stickers.length<3?'Faltan '+(3-stickers.length)+' stickers':'Paquete listo para preparar'}</b><p>WhatsApp exige de 3 a 30 stickers animados por paquete. La aplicación Android complementaria recibe el paquete y lo registra mediante el ContentProvider oficial.</p></div><button className="create-button" disabled={packBusy||stickers.length<3||stickers.length>30} onClick={createPackage}>{packBusy?<><LoaderCircle className="spin"/> Preparando paquete…</>:<><PackagePlus/> Compartir paquete con Sticker Audio Studio</>}</button>{packStatus&&<p className="success"><Check/> {packStatus}</p>}{pendingPackage&&<button className="audio-pick" onClick={downloadPendingPackage}><i><Download/></i><span><b>Descargar paquete ZIP</b><small>Descarga manual iniciada por ti para evitar el bloqueo de Android.</small></span><Download/></button>}{window.AndroidStickerStudio?.openZipPicker&&<button className="audio-pick" onClick={()=>window.AndroidStickerStudio.openZipPicker()}><i><PackagePlus/></i><span><b>Importar ZIP desde el dispositivo</b><small>Selecciona un paquete descargado usando el selector seguro de Android.</small></span><Upload/></button>}</div>
  </section><footer><b><AudioLines/> Sticker Audio Studio</b><p>Los videos, sonidos y stickers se procesan y guardan localmente en tu navegador.</p><small>Proyecto independiente, no afiliado a WhatsApp, Meta ni TikTok.</small></footer></main>;
 }
 function Step({n,title,desc}){return <div className="step"><span>{n}</span><div><h2>{title}</h2><p>{desc}</p></div></div>}
