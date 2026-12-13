@@ -21,7 +21,7 @@ function App(){
  useEffect(()=>{dbAll().then(rows=>setStickers(rows.map(x=>({...x,imageUrl:URL.createObjectURL(x.imageBlob)})))).catch(e=>setError('No se pudo abrir la colección local: '+e.message));},[]);
  useEffect(()=>{return()=>[videoUrl,audioUrl].forEach(u=>u&&URL.revokeObjectURL(u));},[videoUrl,audioUrl]);
  const chooseVideo=f=>{if(!f)return;if(mediaKind(f)!=='video')return setError('Para que todos los stickers sean animados, importa un video.');setVideo(f);setVideoUrl(URL.createObjectURL(f));setStart(0);setVideoDuration(30);if(videoInput.current)videoInput.current.value='';setError('');setStatus('');};
- const chooseBatchVideos=files=>{const picked=Array.from(files||[]).filter(f=>mediaKind(f)==='video').slice(0,2);setBatchVideos(prev=>{prev.forEach(x=>URL.revokeObjectURL(x.url));return picked.map(file=>({id:makeId(),file,url:URL.createObjectURL(file),duration:Number(duration),start:0,videoDuration:30}));});if((files?.length||0)>2)setError('Solo puedes añadir dos videos adicionales.');else setError('');if(batchInput.current)batchInput.current.value='';};
+ const chooseBatchVideos=files=>{const incoming=Array.from(files||[]).filter(f=>mediaKind(f)==='video');const capacity=Math.max(0,10-(video?1:0)-batchVideos.length);const accepted=incoming.slice(0,capacity);setBatchVideos(prev=>[...prev,...accepted.map(file=>({id:makeId(),file,url:URL.createObjectURL(file),duration:Number(duration),start:0,videoDuration:30}))]);if(incoming.length>capacity)setError('El máximo es de 10 stickers por lote. Se añadieron '+accepted.length+' video(s).');else setError('');if(batchInput.current)batchInput.current.value='';};
  const updateBatchVideo=(id,changes)=>setBatchVideos(prev=>prev.map(item=>item.id===id?{...item,...changes}:item));
  const clearBatchVideos=()=>{batchVideos.forEach(item=>URL.revokeObjectURL(item.url));setBatchVideos([]);if(batchInput.current)batchInput.current.value='';};
  const chooseAudio=f=>{if(!f)return;if(!f.type.startsWith('audio/'))return setError('Selecciona un archivo de audio.');setAudio(f);setAudioUrl(URL.createObjectURL(f));setAudioStart(0);setAudioDuration(30);if(audioInput.current)audioInput.current.value='';setError('');};
@@ -38,23 +38,20 @@ function App(){
    f=await load();for(const n of [iv,ia,webp,sound,'sound-'+id+'.opus','sound-'+id+'.m4a',tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}
    await f.writeFile(iv,await fetchFile(video));if(audio)await f.writeFile(ia,await fetchFile(audio));
    setProgress(18);setStatus('Codificando WebP y ajustando automáticamente la duración al límite de 500 KB…');
-   const profiles=[{fps:15,q:55},{fps:12,q:42},{fps:10,q:34},{fps:8,q:28}];
+   const profiles=[{fps:12,q:48},{fps:10,q:38},{fps:8,q:30},{fps:8,q:24},{fps:6,q:20}];
    const sizeLimit=500*1024;
-   let finalDuration=clipDuration,image=null,fit=false;
-   for(const profile of profiles){
-    let candidate=clipDuration;
-    while(candidate>=1){
-     try{await f.deleteFile(webp)}catch{}
-     const videoArgs=['-ss',String(clipStart),'-t',String(candidate),'-i',iv];
-     code=await f.exec([...videoArgs,'-vf',`scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,fps=${profile.fps},format=yuva420p`,'-an','-c:v','libwebp','-lossless','0','-q:v',String(profile.q),'-compression_level','6','-loop','0','-t',String(candidate),'-y',webp]);
-     if(code!==0)throw new Error('No se pudo codificar la animación WebP.');
-     image=await f.readFile(webp);
-     if(image.length<=sizeLimit){finalDuration=Number(candidate.toFixed(2));fit=true;break;}
-     const ratio=Math.sqrt(sizeLimit/image.length)*0.94;
-     const next=Math.min(candidate-0.25,candidate*ratio);
-     candidate=Number(Math.max(0.99,next).toFixed(2));
-    }
-    if(fit)break;
+   let finalDuration=clipDuration,image=null,fit=false,candidate=clipDuration;
+   for(let attempt=0;attempt<profiles.length;attempt++){
+    const profile=profiles[attempt];
+    try{await f.deleteFile(webp)}catch{}
+    setStatus('Optimizando sticker '+(index+1)+' de '+total+' · intento '+(attempt+1)+'/'+profiles.length+'…');
+    const videoArgs=['-ss',String(clipStart),'-t',String(candidate),'-i',iv];
+    code=await f.exec([...videoArgs,'-vf',`scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,fps=${profile.fps},format=yuva420p`,'-an','-c:v','libwebp','-lossless','0','-q:v',String(profile.q),'-compression_level','3','-loop','0','-t',String(candidate),'-y',webp]);
+    if(code!==0)throw new Error('No se pudo codificar la animación WebP.');
+    image=await f.readFile(webp);
+    if(image.length<=sizeLimit){finalDuration=Number(candidate.toFixed(2));fit=true;break;}
+    const ratio=Math.sqrt(sizeLimit/image.length)*0.88;
+    candidate=Number(Math.max(1,Math.min(candidate-0.25,candidate*ratio)).toFixed(2));
    }
    if(!fit)throw new Error('No se pudo ajustar la animación al límite de 500 KB ni reduciendo automáticamente la duración hasta 1 segundo. Prueba con un video de menor complejidad visual.');
    const videoArgs=['-ss',String(clipStart),'-t',String(finalDuration),'-i',iv];
@@ -86,22 +83,25 @@ function App(){
   finally{
    if(f){
     for(const n of [iv,ia,webp,sound,'sound-'+id+'.opus','sound-'+id+'.m4a',tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}
-    try{f.terminate()}catch{}
-    if(ffmpegRef.current===f)ffmpegRef.current=null;
+    // Mantener el worker durante el lote evita descargar y cargar FFmpeg para cada sticker.
+   
    }
   }
  };
  const createSticker=async()=>{
-  const queue=[...(video?[{file:video,settings:{duration,start}}]:[]),...batchVideos.map(item=>({file:item.file,settings:{duration:item.duration,start:item.start}}))].slice(0,3);
+  const queue=[...(video?[{file:video,settings:{duration,start}}]:[]),...batchVideos.map(item=>({file:item.file,settings:{duration:item.duration,start:item.start}}))].slice(0,10);
   if(!queue.length)return setError('Selecciona al menos un video.');
   setLoading(true);setProgress(0);setError('');setStatus('Iniciando creación de '+queue.length+' stickers…');
   const created=[];const failures=[];
-  for(let i=0;i<queue.length;i++){
-   try{await createOneSticker(queue[i].file,i,queue.length,queue[i].settings);created.push(queue[i].file.name);setProgress(Math.round(((i+1)/queue.length)*100));setStatus('Sticker '+(i+1)+' de '+queue.length+' creado.');}
-   catch(e){failures.push(e.message);}
+  try{
+   for(let i=0;i<queue.length;i++){
+    try{await createOneSticker(queue[i].file,i,queue.length,queue[i].settings);created.push(queue[i].file.name);setProgress(Math.round(((i+1)/queue.length)*100));setStatus('Sticker '+(i+1)+' de '+queue.length+' creado.');}
+    catch(e){failures.push(e.message);}
+   }
+  }finally{
+   if(ffmpegRef.current){try{ffmpegRef.current.terminate()}catch{}ffmpegRef.current=null;}
+   clearBatchVideos();setLoading(false);
   }
-  clearBatchVideos();
-  setLoading(false);
   if(failures.length){setError('Se crearon '+created.length+' de '+queue.length+'. '+failures.join(' | '));setStatus('');}
   else setStatus('Se crearon y guardaron '+created.length+' stickers en tu colección.');
  };
@@ -166,7 +166,7 @@ function App(){
  <section className="hero"><label><Sparkles size={14}/> CREADOR DE STICKERS ANIMADOS CON AUDIO</label><h1>Tu momento favorito.<br/><strong>Con su propio sonido.</strong></h1><p>Crea cada sticker por separado, guárdalo en tu colección y reúne de 3 a 30 para agregar un paquete a WhatsApp.</p><div className="trust"><span><ShieldCheck/> Procesamiento en tu navegador</span><span><Film/> WebP animado</span><span><Volume2/> Audio individual</span></div></section>
  <section className="work">
  <Step n="01" title="Importa un video" desc="Cada sticker debe tener animación. El enlace de TikTok permite vista previa; para editar, importa el video guardado en tu dispositivo."/>
- <div className="grid"><button className="pick" onClick={()=>videoInput.current.click()}><i><Film/></i><b>{video?.name||'Video para animar'}</b><small>{video?'Toca para cambiar':'MP4, MOV, WebM'}</small><span><Upload/> Seleccionar video</span></button><input ref={videoInput} hidden type="file" accept="video/*" onChange={e=>chooseVideo(e.target.files?.[0])}/><button className="audio-pick" onClick={()=>batchInput.current.click()}><i><Plus/></i><span><b>Añadir hasta 2 videos más</b><small>{batchVideos.length} adicionales seleccionados · máximo 3 stickers por tanda</small></span><Upload/></button><input ref={batchInput} hidden type="file" accept="video/*" multiple onChange={e=>chooseBatchVideos(e.target.files)}/>{batchVideos.map((item,index)=><div className="preview" key={item.id}><div className="row"><b><Check/> Video adicional {index+1}</b><button className="remove" onClick={()=>{URL.revokeObjectURL(item.url);setBatchVideos(prev=>prev.filter(x=>x.id!==item.id));}}>Quitar</button></div><b>{item.file.name}</b><video src={item.url} controls playsInline onLoadedMetadata={e=>{const d=Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:30;updateBatchVideo(item.id,{videoDuration:Math.max(1,d),start:Math.min(item.start,Math.max(0,d-0.1))});}}/><Range label="Duración de este sticker" value={item.duration} min="1" max="10" step=".5" onChange={v=>updateBatchVideo(item.id,{duration:v})} suffix="s"/><Range label="Inicio de este video" value={Math.min(item.start,Math.max(0,item.videoDuration-0.1))} min="0" max={Math.max(0,item.videoDuration-0.1)} step=".1" onChange={v=>updateBatchVideo(item.id,{start:v})} suffix="s"/></div>)}<div className="pick"><i><Link2/></i><b>Vista previa de TikTok</b><small>Enlaces completos y cortos públicos.</small><div className="url"><input value={tiktok} onChange={e=>setTiktok(e.target.value)} placeholder="https://vm.tiktok.com/..."/><button onClick={previewTikTok}><ChevronRight/></button></div></div></div>
+ <div className="grid"><button className="pick" onClick={()=>videoInput.current.click()}><i><Film/></i><b>{video?.name||'Video para animar'}</b><small>{video?'Toca para cambiar':'MP4, MOV, WebM'}</small><span><Upload/> Seleccionar video</span></button><input ref={videoInput} hidden type="file" accept="video/*" onChange={e=>chooseVideo(e.target.files?.[0])}/><button className="audio-pick" onClick={()=>batchInput.current.click()}><i><Plus/></i><span><b>Añadir videos al lote</b><small>{(video?1:0)+batchVideos.length} / 10 stickers seleccionados · puedes editar cada video</small></span><Upload/></button><input ref={batchInput} hidden type="file" accept="video/*" multiple onChange={e=>chooseBatchVideos(e.target.files)}/>{batchVideos.map((item,index)=><div className="preview" key={item.id}><div className="row"><b><Check/> Video adicional {index+1}</b><button className="remove" onClick={()=>{URL.revokeObjectURL(item.url);setBatchVideos(prev=>prev.filter(x=>x.id!==item.id));}}>Quitar</button></div><b>{item.file.name}</b><video src={item.url} controls playsInline onLoadedMetadata={e=>{const d=Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:30;updateBatchVideo(item.id,{videoDuration:Math.max(1,d),start:Math.min(item.start,Math.max(0,d-0.1))});}}/><Range label="Duración de este sticker" value={item.duration} min="1" max="10" step=".5" onChange={v=>updateBatchVideo(item.id,{duration:v})} suffix="s"/><Range label="Inicio de este video" value={Math.min(item.start,Math.max(0,item.videoDuration-0.1))} min="0" max={Math.max(0,item.videoDuration-0.1)} step=".1" onChange={v=>updateBatchVideo(item.id,{start:v})} suffix="s"/></div>)}<div className="pick"><i><Link2/></i><b>Vista previa de TikTok</b><small>Enlaces completos y cortos públicos.</small><div className="url"><input value={tiktok} onChange={e=>setTiktok(e.target.value)} placeholder="https://vm.tiktok.com/..."/><button onClick={previewTikTok}><ChevronRight/></button></div></div></div>
  {embedUrl&&<div className="embed"><div>Vista previa de TikTok <button onClick={()=>setEmbedUrl('')}><X/></button></div><iframe src={embedUrl} title="Vista previa TikTok" allow="encrypted-media; fullscreen"/><p>La vista previa no descarga el video. Guarda el video con las opciones disponibles en TikTok e impórtalo arriba.</p></div>}
  {video&&<div className="preview"><div className="row"><b><Check/> Video seleccionado</b><button className="remove" onClick={()=>{setVideo(null);setVideoUrl('');}}>Quitar</button></div><video src={videoUrl} controls playsInline onLoadedMetadata={e=>{const d=Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:30;setVideoDuration(Math.max(1,d));setStart(v=>Math.min(v,Math.max(0,d-0.5)));}}/><Range label="Duración de la animación" value={duration} min="1" max="10" step=".5" onChange={setDuration} suffix="s"/><Range label="Inicio del video" value={Math.min(start,Math.max(0,videoDuration-0.1))} min="0" max={Math.max(0,videoDuration-0.1)} step=".1" onChange={setStart} suffix="s"/></div>}
  <Step n="02" title="Asocia el audio" desc="Puedes usar el sonido original del video o seleccionar una pista para este sticker."/>
@@ -175,7 +175,7 @@ function App(){
  <div className="native-note"><b>Edición individual de videos adicionales</b><p>Cada video adicional tiene su propia duración y punto de inicio. El sistema ajusta automáticamente la duración de cada sticker si necesita cumplir el límite de 500 KB.</p></div>
  <Step n="03" title="Guarda un sticker individual" desc="Se generan dos archivos compatibles: animación WebP y sonido Opus optimizado (M4A AAC automático como alternativa). No se crea un MP4 final."/>
  <div className="export"><label className="field-label">Nombre del sticker</label><input className="text-field" value={stickerName} onChange={e=>setStickerName(e.target.value)} maxLength="60" placeholder="Ej. Risa con sonido"/><div className="native-note"><b>Validación automática</b><p>WebP animado 512 × 512, máximo 500 KB y hasta 10 segundos. Audio Opus/Ogg recomendado (M4A AAC como alternativa), máximo 1 MB y hasta 10 segundos. Se guarda localmente en este navegador.</p></div>
- <button className="create-button" disabled={loading||(!video&&!batchVideos.length)} onClick={createSticker}>{loading?<><LoaderCircle className="spin"/> Creando sticker…</>:<><Plus/> Crear {Math.min(3,(video?1:0)+batchVideos.length)} sticker(s) en lote</>}</button>
+ <button className="create-button" disabled={loading||(!video&&!batchVideos.length)} onClick={createSticker}>{loading?<><LoaderCircle className="spin"/> Creando sticker…</>:<><Plus/> Crear {Math.min(10,(video?1:0)+batchVideos.length)} sticker(s) en lote</>}</button>
  {loading&&<div className="progress-wrap"><div className="progress-track"><span style={{width:progress+'%'}}/></div><small>{status} · {progress}%</small></div>}{error&&<p className="error">{error}</p>}{!loading&&status&&<p className="success"><Check/> {status}</p>}</div>
  <Step n="04" title="Tu colección" desc="Cada sticker se conserva por separado en este dispositivo."/>
  <div className="collection-head"><b>{stickers.length} / 30 stickers</b><small>Se necesitan 3 para importar un paquete.</small></div>
