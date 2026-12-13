@@ -1,29 +1,41 @@
 # Sticker Audio Studio
 
-Creador de **stickers animados con audio individual** para WhatsApp.
+Creador de **stickers animados con audio individual** para WhatsApp. Disponible como página web y como aplicación Android con el creador integrado.
 
 ## Flujo de creación
 
-1. Importa un video local. Los enlaces de TikTok se pueden previsualizar; la página no descarga contenido desde TikTok.
-2. Usa el audio original o selecciona una pista propia.
-3. Genera la animación WebP (512 × 512) y el sonido AAC/M4A por separado.
-4. Guarda cada sticker en la colección local del navegador.
-5. Reúne entre 3 y 30 stickers animados con audio.
-6. Comparte el ZIP del paquete con la aplicación Android Sticker Audio Studio.
-7. En Android, pulsa **Agregar paquete a WhatsApp** y confirma la importación.
+1. Abre Sticker Audio Studio en la web o instala la aplicación Android.
+2. Importa uno o hasta tres videos por tanda. En Android, el selector del sistema permite elegir videos y pistas de audio.
+3. Usa el audio original o selecciona una pista propia.
+4. Genera la animación WebP (512 × 512) y el sonido AAC/M4A por separado.
+5. Guarda cada sticker en la colección local.
+6. Reúne entre 3 y 30 stickers animados con audio.
+7. En la aplicación Android, el paquete se importa directamente desde el creador. También puedes elegir un ZIP desde Descargas mediante **Importar ZIP**.
+8. En **Mis paquetes**, pulsa **Agregar paquete a WhatsApp** y confirma la importación.
+
+## Aplicación Android
+
+La aplicación incluye el creador web dentro de un WebView seguro y un puente nativo Android. La creación de paquetes no depende del menú de compartir del navegador: el ZIP se transfiere directamente al almacenamiento privado de la aplicación.
+
+- **Crear stickers**: interfaz de creación integrada.
+- **Importar ZIP**: abre el selector de documentos de Android; no solicita acceso general al almacenamiento.
+- **Mis paquetes**: muestra los paquetes importados y permite agregarlos a WhatsApp.
+- **ContentProvider**: expone los archivos WebP y de audio a WhatsApp mediante la integración de stickers.
+
+[Descargar el APK de Android desde GitHub Actions](https://github.com/Darvispolanco/sticker-audio-studio/actions/workflows/android-build.yml)
 
 ## Requisitos de WhatsApp
 
 - Los paquetes animados admiten entre 3 y 30 stickers.
 - WebP animado: 512 × 512, hasta 500 KB y máximo 10 segundos.
 - Audio: AAC en M4A (sin edit list), hasta 1 MB y máximo 10 segundos.
-- WhatsApp debe admitir stickers con sonido. La integración oficial actual documenta esta función para versiones compatibles de WhatsApp Android.
+- Se necesita una versión de WhatsApp Android compatible con stickers con sonido.
 
 ## Componentes
 
-- `src/`: creador web React + Vite; FFmpeg WebAssembly realiza la conversión en el navegador.
-- `android/`: aplicación Android complementaria que recibe paquetes ZIP, conserva los archivos y expone el ContentProvider que WhatsApp consulta.
-- `.github/workflows/`: publicación web y compilación de la aplicación Android.
+- `src/`: creador React + Vite; FFmpeg WebAssembly realiza la conversión.
+- `android/`: aplicación Android nativa, WebView, puente JavaScript/Android, importador ZIP y ContentProvider.
+- `.github/workflows/`: publicación web y compilación del APK con el creador web incluido.
 
 ## Desarrollo web
 
@@ -35,17 +47,23 @@ npm run build
 
 ## Compilar Android
 
+La compilación Android debe incluir primero los recursos web:
+
 ```bash
+npm install
+npm run build -- --base=./
+mkdir -p android/app/src/main/assets/web
+cp -R dist/. android/app/src/main/assets/web/
 cd android
 gradle :app:assembleDebug
 ```
 
-El APK de depuración se genera en `android/app/build/outputs/apk/debug/app-debug.apk`.
+El APK se genera en `android/app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions realiza estos pasos automáticamente y publica el APK como artefacto.
 
-## Privacidad
+## Privacidad y permisos
 
-Los videos y audios se procesan localmente en el navegador. Los stickers guardados permanecen en IndexedDB del navegador. El ZIP solo se comparte cuando el usuario pulsa la acción de compartir.
+Los videos y audios se procesan en el dispositivo. La aplicación solo necesita permiso de Internet para descargar el motor multimedia FFmpeg. Para seleccionar videos, audios o ZIP, utiliza el selector del sistema Android; no se solicita permiso general para leer todo el almacenamiento. Los paquetes importados se guardan en el espacio privado de la aplicación.
 
-## Estado
+## Estado de validación
 
-La web y el proyecto Android están implementados en esta rama. La integración debe probarse en un dispositivo Android real con una versión de WhatsApp compatible antes de considerarse verificada de extremo a extremo.
+La compilación del creador web y del APK Android se ejecuta mediante GitHub Actions. La importación final y la reproducción del sonido deben comprobarse en un dispositivo real con una versión compatible de WhatsApp antes de considerar validado todo el flujo.
