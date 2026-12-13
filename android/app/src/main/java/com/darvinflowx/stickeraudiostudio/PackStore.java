@@ -39,7 +39,7 @@ final class PackStore {
     }
     static String read(File file) throws Exception {
         FileInputStream in = new FileInputStream(file);
-        try { byte[] b = new byte[(int)file.length()]; int n=in.read(b); return new String(b,0,n,java.nio.charset.StandardCharsets.UTF_8); }
+        try { java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream(); byte[] b=new byte[8192]; int n; while((n=in.read(b))>0) out.write(b,0,n); return out.toString("UTF-8"); }
         finally { in.close(); }
     }
     File asset(String name) {
