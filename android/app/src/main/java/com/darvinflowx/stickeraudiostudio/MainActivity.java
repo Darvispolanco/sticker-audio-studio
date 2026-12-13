@@ -10,6 +10,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -29,6 +31,8 @@ import java.util.zip.ZipInputStream;
 
 public class MainActivity extends Activity {
     private static final int PICK_ZIP = 41;
+    private static final int PICK_WEB_FILE = 42;
+    private ValueCallback<Uri[]> webFileCallback;
     private static final long MAX_ZIP_BYTES = 20L * 1024 * 1024;
     private LinearLayout root, list;
     private WebView webView;
@@ -95,6 +99,22 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+        });
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (webFileCallback != null) webFileCallback.onReceiveValue(null);
+                webFileCallback = callback;
+                try {
+                    Intent chooser = params.createIntent();
+                    startActivityForResult(chooser, PICK_WEB_FILE);
+                    return true;
+                } catch (ActivityNotFoundException e) {
+                    webFileCallback = null;
+                    callback.onReceiveValue(null);
+                    Toast.makeText(MainActivity.this, "No se encontró un selector de archivos.", Toast.LENGTH_LONG).show();
+                    return false;
+                }
             }
         });
         root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -184,6 +204,14 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_WEB_FILE) {
+            if (webFileCallback != null) {
+                Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+                webFileCallback.onReceiveValue(result);
+                webFileCallback = null;
+            }
+            return;
+        }
         if (requestCode == PICK_ZIP && resultCode == RESULT_OK && data != null && data.getData() != null) {
             try {
                 importZip(data.getData());
