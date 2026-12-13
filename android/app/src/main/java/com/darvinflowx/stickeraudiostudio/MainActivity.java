@@ -86,6 +86,10 @@ public class MainActivity extends Activity {
         importButton.setText("Importar ZIP");
         importButton.setOnClickListener(v -> openZipPicker());
         actions.addView(importButton, new LinearLayout.LayoutParams(0, -2, 1));
+        Button updateButton = new Button(this);
+        updateButton.setText("Descargar actualización");
+        updateButton.setOnClickListener(v -> openExternal("https://github.com/Darvispolanco/sticker-audio-studio/releases/latest"));
+        actions.addView(updateButton, new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(actions);
         root.addView(top);
 
@@ -140,6 +144,15 @@ public class MainActivity extends Activity {
             webView.loadUrl("https://appassets.androidplatform.net/assets/web/index.html");
         } catch (Exception missingAssets) {
             webView.loadData("<meta name='viewport' content='width=device-width, initial-scale=1'><body style='font-family:sans-serif;background:#10131c;color:white;padding:24px'><h2>No se incluyó la interfaz web</h2><p>Vuelve a instalar la versión completa de Sticker Audio Studio.</p></body>", "text/html", "UTF-8");
+        }
+    }
+
+    private void openExternal(String address) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "No se encontró una aplicación para abrir la descarga.",
+                Toast.LENGTH_LONG).show();
         }
     }
 

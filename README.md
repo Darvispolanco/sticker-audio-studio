@@ -68,3 +68,9 @@ Los videos y audios se procesan en el dispositivo. La aplicación solo necesita 
 ## Estado de validación
 
 La compilación del creador web y del APK Android se ejecuta mediante GitHub Actions. El generador intenta Opus y recurre a M4A AAC si el motor WebAssembly no dispone del codificador Opus. La aplicación valida la cabecera del contenedor y el ContentProvider publica el MIME correcto. La reproducción final debe comprobarse en un dispositivo real con WhatsApp Android 2.26.48.10 o posterior antes de considerar validado todo el flujo.
+
+## Actualizaciones dentro de Android
+
+El botón **Descargar actualización** abre la página de versiones de GitHub Releases. Desde allí se descarga manualmente el APK y el usuario confirma su instalación en Android. La aplicación no instala actualizaciones en segundo plano ni modifica archivos del sistema.
+
+Para publicar una versión, crea una GitHub Release y adjunta el APK Android correspondiente. Antes de instalar, Android puede exigir desinstalar la versión anterior si el APK nuevo no está firmado con la misma clave; desinstalar la aplicación elimina los paquetes guardados localmente, por lo que conviene exportarlos o respaldarlos primero.
