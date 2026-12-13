@@ -20,7 +20,8 @@ La aplicación incluye el creador web dentro de un WebView seguro y un puente na
 - **Crear stickers**: interfaz de creación integrada.
 - **Importar ZIP**: abre el selector de documentos de Android; no solicita acceso general al almacenamiento.
 - **Mis paquetes**: muestra los paquetes importados y permite agregarlos a WhatsApp.
-- **ContentProvider**: expone los archivos WebP y de audio a WhatsApp mediante la integración de stickers.
+- **ContentProvider**: expone los archivos WebP y de audio a WhatsApp mediante la integración de stickers; informa MIME exacto (`audio/ogg` para Opus y `audio/mp4` para M4A).
+- **Validación de audio**: comprueba tamaño, extensión y cabecera real Ogg/MP4 antes de importar; no acepta archivos con extensión falsa.
 
 [Descargar el APK de Android desde GitHub Actions](https://github.com/Darvispolanco/sticker-audio-studio/actions/workflows/android-build.yml)
 
@@ -28,7 +29,7 @@ La aplicación incluye el creador web dentro de un WebView seguro y un puente na
 
 - Los paquetes animados admiten entre 3 y 30 stickers.
 - WebP animado: 512 × 512, hasta 500 KB y máximo 10 segundos.
-- Audio: AAC en M4A (sin edit list), hasta 1 MB y máximo 10 segundos.
+- Audio: Opus en contenedor Ogg (`.opus`, recomendado) o AAC en MP4/M4A (`.m4a`, sin edit list); hasta 1 MB y máximo 10 segundos.
 - Se necesita una versión de WhatsApp Android compatible con stickers con sonido.
 
 ## Componentes
@@ -66,4 +67,4 @@ Los videos y audios se procesan en el dispositivo. La aplicación solo necesita 
 
 ## Estado de validación
 
-La compilación del creador web y del APK Android se ejecuta mediante GitHub Actions. La importación final y la reproducción del sonido deben comprobarse en un dispositivo real con una versión compatible de WhatsApp antes de considerar validado todo el flujo.
+La compilación del creador web y del APK Android se ejecuta mediante GitHub Actions. El generador intenta Opus y recurre a M4A AAC si el motor WebAssembly no dispone del codificador Opus. La aplicación valida la cabecera del contenedor y el ContentProvider publica el MIME correcto. La reproducción final debe comprobarse en un dispositivo real con WhatsApp Android 2.26.48.10 o posterior antes de considerar validado todo el flujo.
