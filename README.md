@@ -71,17 +71,6 @@ La compilación del creador web y del APK Android se ejecuta mediante GitHub Act
 
 ## Actualizaciones dentro de Android
 
-La aplicación incluye el botón **Actualizar**. Consulta la última publicación Android de GitHub Releases, compara su versión con la instalada y abre el APK cuando existe una versión posterior. Si no hay una publicación o no hay conexión, la aplicación informa el resultado sin borrar los paquetes guardados.
+El botón **Descargar actualización** abre la página de versiones de GitHub Releases. Desde allí se descarga manualmente el APK y el usuario confirma su instalación en Android. La aplicación no instala actualizaciones en segundo plano ni modifica archivos del sistema.
 
-Las actualizaciones instalables deben publicarse como Releases de GitHub y adjuntar un APK firmado con la misma clave que todas las versiones anteriores. Android rechaza una actualización cuya firma no coincida; por eso no se deben usar APK de depuración como actualizaciones de producción.
-
-### Configuración única de firma
-
-Antes de publicar la primera actualización firmada, crea un almacén de claves Android (JKS) y guarda estos cuatro valores en **Settings → Secrets and variables → Actions** del repositorio:
-
-- `ANDROID_KEYSTORE_BASE64`: contenido del JKS codificado en Base64.
-- `ANDROID_KEY_ALIAS`: alias de la clave.
-- `ANDROID_KEY_PASSWORD`: contraseña de la clave.
-- `ANDROID_STORE_PASSWORD`: contraseña del almacén.
-
-Con esos secretos configurados, publicar un tag como `v1.1.1` ejecuta `.github/workflows/android-release.yml`, compila el APK firmado y lo adjunta a una Release. Conserva una copia segura de la clave: perderla impediría actualizar las instalaciones firmadas con ella.
+Para publicar una versión, crea una GitHub Release y adjunta el APK Android correspondiente. Antes de instalar, Android puede exigir desinstalar la versión anterior si el APK nuevo no está firmado con la misma clave; desinstalar la aplicación elimina los paquetes guardados localmente, por lo que conviene exportarlos o respaldarlos primero.
