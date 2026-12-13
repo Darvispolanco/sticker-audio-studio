@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
                 }
                 JSONObject release = new JSONObject(body.toString());
                 String tag = release.optString("tag_name", "").replaceFirst("^[vV]", "");
-                String current = BuildConfig.VERSION_NAME;
+                String current = BuildConfig.VERSION_NAME.replaceFirst("^[vV]", "");
                 if (!isNewerVersion(tag, current)) {
                     runOnUiThread(() -> Toast.makeText(this,
                         "Sticker Audio Studio está actualizado. Versión instalada: " + current,
