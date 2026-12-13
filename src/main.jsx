@@ -96,9 +96,28 @@ function App(){
    zip.file('contents.json',JSON.stringify(manifest,null,2));
    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
    const file=new File([blob],(packName.trim().replace(/[^a-z0-9_-]/gi,'_')||'stickers')+'.zip',{type:'application/zip'});
-   if(navigator.share&&navigator.canShare?.({files:[file]})){await navigator.share({title:packName,text:'Paquete de stickers animados con sonido para Sticker Audio Studio',files:[file]});setPackStatus('Paquete compartido. Elige Sticker Audio Studio en el menú de Android para importarlo y agregarlo a WhatsApp.');}
-   else{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);setPackStatus('Paquete descargado. Ábrelo o compártelo con la aplicación Sticker Audio Studio para agregarlo a WhatsApp.');}
-  }catch(e){if(e?.name==='AbortError')setPackStatus('Compartir cancelado.');else setPackStatus('No se pudo preparar el paquete: '+e.message);}
+   const downloadPackage=()=>{
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=file.name;a.style.display='none';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+   };
+   if(navigator.share&&navigator.canShare?.({files:[file]})){
+    try{
+     await navigator.share({title:packName,text:'Paquete de stickers animados con sonido para Sticker Audio Studio',files:[file]});
+     setPackStatus('Paquete compartido. Elige Sticker Audio Studio en el menú de Android para importarlo y agregarlo a WhatsApp.');
+    }catch(shareError){
+     if(shareError?.name==='AbortError'){setPackStatus('Compartir cancelado. El paquete sigue disponible para volver a prepararlo.');}
+     else if(shareError?.name==='NotAllowedError'||shareError?.name==='SecurityError'||/permission denied|not allowed|user activation/i.test(shareError?.message||'')){
+      downloadPackage();
+      setPackStatus('Android bloqueó el menú de compartir. El paquete ZIP se descargó automáticamente; ábrelo desde Descargas y compártelo con Sticker Audio Studio.');
+     }else throw shareError;
+    }
+   }else{
+    downloadPackage();
+    setPackStatus('Paquete ZIP descargado. Ábrelo desde Descargas y compártelo con Sticker Audio Studio para importarlo.');
+   }
+  }catch(e){if(e?.name==='AbortError')setPackStatus('Compartir cancelado.');else setPackStatus('No se pudo preparar el paquete: '+(e?.message||String(e)));}
   finally{setPackBusy(false);}
  };
  return <main className="shell"><header><a className="brand"><i><AudioLines/></i><span>STICKER <b>AUDIO</b><small>STUDIO</small></span></a><em>BETA</em></header>
