@@ -4,7 +4,7 @@ import{FFmpeg}from'@ffmpeg/ffmpeg';
 import{fetchFile,toBlobURL}from'@ffmpeg/util';
 import{AudioLines,Check,ChevronRight,Download,Film,Link2,LoaderCircle,Music2,ShieldCheck,Sparkles,Upload,Volume2,X}from'lucide-react';
 import'./styles.css';
-const CORE='https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
+const CORE='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
 const mediaKind=f=>{const ext=(f?.name||'').split('.').pop().toLowerCase();if(f?.type?.startsWith('video/')||['mp4','mov','m4v','webm','mkv','3gp','avi'].includes(ext))return 'video';if(f?.type?.startsWith('image/')||['jpg','jpeg','png','webp','gif','bmp'].includes(ext))return 'image';return 'unknown';};
 function App(){
  const[video,setVideo]=useState(null),[audio,setAudio]=useState(null),[videoUrl,setVideoUrl]=useState(''),[audioUrl,setAudioUrl]=useState(''),[tiktok,setTiktok]=useState(''),[embedUrl,setEmbedUrl]=useState(''),[duration,setDuration]=useState(5),[start,setStart]=useState(0),[audioStart,setAudioStart]=useState(0),[videoDuration,setVideoDuration]=useState(30),[audioDuration,setAudioDuration]=useState(30),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[resultUrl,setResultUrl]=useState(''),[error,setError]=useState('');
