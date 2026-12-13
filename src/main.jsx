@@ -130,8 +130,6 @@ function App(){
    setError('Se crearon '+successful.length+' de '+queue.length+'. Quedaron '+failures.length+' pendiente(s); puedes reintentar solo esos videos. '+failures.map(item=>item.message).join(' | '));setStatus('');
   }else setStatus('Se crearon y guardaron '+successful.length+' stickers en tu colección.');
  };
-ngth+' stickers en tu colección.');
- };
  const removeSticker=async id=>{const found=stickers.find(x=>x.id===id);if(found?.imageUrl)URL.revokeObjectURL(found.imageUrl);await dbDelete(id);setStickers(s=>s.filter(x=>x.id!==id));setPackStatus('Sticker eliminado de la colección.');};
  const downloadPendingPackage=()=>{
   if(!pendingPackage?.blob)return;
