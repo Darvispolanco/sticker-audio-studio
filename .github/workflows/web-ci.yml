@@ -1,7 +1,7 @@
 name: Validate Sticker Audio Studio
 on:
   push:
-    branches: [feature/animated-sound-sticker-packs]
+    branches: [feature/animated-sound-sticker-packs, feature/manual-square-video-crop]
     paths:
       - 'src/**'
       - 'package.json'
