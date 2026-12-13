@@ -26,8 +26,6 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -89,8 +87,8 @@ public class MainActivity extends Activity {
         importButton.setOnClickListener(v -> openZipPicker());
         actions.addView(importButton, new LinearLayout.LayoutParams(0, -2, 1));
         Button updateButton = new Button(this);
-        updateButton.setText("Actualizar");
-        updateButton.setOnClickListener(v -> checkForUpdates());
+        updateButton.setText("Descargar actualización");
+        updateButton.setOnClickListener(v -> openExternal("https://github.com/Darvispolanco/sticker-audio-studio/releases/latest"));
         actions.addView(updateButton, new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(actions);
         root.addView(top);
@@ -147,89 +145,6 @@ public class MainActivity extends Activity {
         } catch (Exception missingAssets) {
             webView.loadData("<meta name='viewport' content='width=device-width, initial-scale=1'><body style='font-family:sans-serif;background:#10131c;color:white;padding:24px'><h2>No se incluyó la interfaz web</h2><p>Vuelve a instalar la versión completa de Sticker Audio Studio.</p></body>", "text/html", "UTF-8");
         }
-    }
-
-    private void checkForUpdates() {
-        Toast.makeText(this, "Comprobando actualizaciones…", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            HttpURLConnection connection = null;
-            try {
-                URL url = new URL("https://api.github.com/repos/Darvispolanco/sticker-audio-studio/releases/latest");
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setRequestMethod("GET");
-                connection.setConnectTimeout(12000);
-                connection.setReadTimeout(12000);
-                connection.setRequestProperty("Accept", "application/vnd.github+json");
-                connection.setRequestProperty("User-Agent", "Sticker-Audio-Studio-Android");
-                int status = connection.getResponseCode();
-                if (status == 404) {
-                    runOnUiThread(() -> Toast.makeText(this,
-                        "Todavía no hay una versión Android publicada en Actualizaciones de GitHub.",
-                        Toast.LENGTH_LONG).show());
-                    return;
-                }
-                if (status != HttpURLConnection.HTTP_OK) throw new Exception("GitHub respondió con código " + status);
-                StringBuilder body = new StringBuilder();
-                try (InputStream in = connection.getInputStream();
-                     java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(in, "UTF-8"))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) body.append(line);
-                }
-                JSONObject release = new JSONObject(body.toString());
-                String tag = release.optString("tag_name", "").replaceFirst("^[vV]", "");
-                String current = BuildConfig.VERSION_NAME.replaceFirst("^[vV]", "");
-                if (!isNewerVersion(tag, current)) {
-                    runOnUiThread(() -> Toast.makeText(this,
-                        "Sticker Audio Studio está actualizado. Versión instalada: " + current,
-                        Toast.LENGTH_LONG).show());
-                    return;
-                }
-                JSONArray assets = release.optJSONArray("assets");
-                String download = null;
-                if (assets != null) {
-                    for (int i = 0; i < assets.length(); i++) {
-                        JSONObject asset = assets.getJSONObject(i);
-                        if (asset.optString("name", "").toLowerCase().endsWith(".apk")) {
-                            download = asset.optString("browser_download_url", null);
-                            if (download != null && download.startsWith("https://github.com/")) break;
-                            download = null;
-                        }
-                    }
-                }
-                final String apkUrl = download;
-                final String releaseUrl = release.optString("html_url", "https://github.com/Darvispolanco/sticker-audio-studio/releases");
-                runOnUiThread(() -> {
-                    if (apkUrl == null) {
-                        Toast.makeText(this, "Hay una versión " + tag + ", pero todavía no tiene un APK adjunto.",
-                            Toast.LENGTH_LONG).show();
-                        openExternal(releaseUrl);
-                    } else {
-                        Toast.makeText(this, "Nueva versión " + tag + " disponible. Abriendo descarga…",
-                            Toast.LENGTH_LONG).show();
-                        openExternal(apkUrl);
-                    }
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(this,
-                    "No se pudo comprobar la actualización. Revisa tu conexión e inténtalo de nuevo.",
-                    Toast.LENGTH_LONG).show());
-            } finally {
-                if (connection != null) connection.disconnect();
-            }
-        }).start();
-    }
-
-    private boolean isNewerVersion(String latest, String current) {
-        try {
-            String[] a = latest.split("\\.");
-            String[] b = current.split("\\.");
-            for (int i = 0; i < Math.max(a.length, b.length); i++) {
-                int x = i < a.length ? Integer.parseInt(a[i].replaceAll("[^0-9].*$", "")) : 0;
-                int y = i < b.length ? Integer.parseInt(b[i].replaceAll("[^0-9].*$", "")) : 0;
-                if (x != y) return x > y;
-            }
-        } catch (Exception ignored) { return !latest.isEmpty() && !latest.equals(current); }
-        return false;
     }
 
     private void openExternal(String address) {
