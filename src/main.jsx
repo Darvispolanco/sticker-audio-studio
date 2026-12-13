@@ -74,7 +74,7 @@ function App(){
    if(soundFormat==='opus'&&ascii(soundData)!=='OggS')throw new Error('El codificador Opus no generó un contenedor Ogg válido.');
    if(soundFormat==='m4a'&&ascii(soundData,4,4)!=='ftyp')throw new Error('El codificador AAC no generó un contenedor MP4/M4A válido.');
    setProgress(82);setStatus('Creando icono de portada y validando…');
-   code=await f.exec(['-ss',String(clipStart),'-i',iv,'-frames:v','1','-vf','scale=96:96:force_original_aspect_ratio=decrease,pad=96:96:(ow-iw)/2:(oh-ih)/2:color=0x00000000','-y',tray]);
+   code=await f.exec(['-ss',String(clipStart),'-i',iv,'-frames:v','1','-vf',`scale=${Math.round(96*zoom)}:${Math.round(96*zoom)}:force_original_aspect_ratio=increase,crop=96:96:(in_w-96)*${panX/100}:(in_h-96)*${panY/100}`,'-y',tray]);
    if(code!==0)throw new Error('No se pudo crear la portada del paquete.');
    const trayData=await f.readFile(tray);if(trayData.length>50*1024)throw new Error('La portada supera el límite de 50 KB.');
    const record={id,name:(stickerName.trim().slice(0,48)||'Sticker')+(total>1?' '+(index+1):''),imageBlob:new Blob([image],{type:'image/webp'}),soundBlob:new Blob([soundData],{type:soundFormat==='opus'?'audio/ogg':'audio/mp4'}),soundFormat,trayBlob:new Blob([trayData],{type:'image/png'}),duration:Number(finalDuration),createdAt:Date.now()};
