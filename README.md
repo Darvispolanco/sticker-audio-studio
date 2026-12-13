@@ -68,3 +68,20 @@ Los videos y audios se procesan en el dispositivo. La aplicación solo necesita 
 ## Estado de validación
 
 La compilación del creador web y del APK Android se ejecuta mediante GitHub Actions. El generador intenta Opus y recurre a M4A AAC si el motor WebAssembly no dispone del codificador Opus. La aplicación valida la cabecera del contenedor y el ContentProvider publica el MIME correcto. La reproducción final debe comprobarse en un dispositivo real con WhatsApp Android 2.26.48.10 o posterior antes de considerar validado todo el flujo.
+
+## Actualizaciones dentro de Android
+
+La aplicación incluye el botón **Actualizar**. Consulta la última publicación Android de GitHub Releases, compara su versión con la instalada y abre el APK cuando existe una versión posterior. Si no hay una publicación o no hay conexión, la aplicación informa el resultado sin borrar los paquetes guardados.
+
+Las actualizaciones instalables deben publicarse como Releases de GitHub y adjuntar un APK firmado con la misma clave que todas las versiones anteriores. Android rechaza una actualización cuya firma no coincida; por eso no se deben usar APK de depuración como actualizaciones de producción.
+
+### Configuración única de firma
+
+Antes de publicar la primera actualización firmada, crea un almacén de claves Android (JKS) y guarda estos cuatro valores en **Settings → Secrets and variables → Actions** del repositorio:
+
+- `ANDROID_KEYSTORE_BASE64`: contenido del JKS codificado en Base64.
+- `ANDROID_KEY_ALIAS`: alias de la clave.
+- `ANDROID_KEY_PASSWORD`: contraseña de la clave.
+- `ANDROID_STORE_PASSWORD`: contraseña del almacén.
+
+Con esos secretos configurados, publicar un tag como `v1.1.1` ejecuta `.github/workflows/android-release.yml`, compila el APK firmado y lo adjunta a una Release. Conserva una copia segura de la clave: perderla impediría actualizar las instalaciones firmadas con ella.
