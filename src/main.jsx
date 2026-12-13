@@ -31,26 +31,39 @@ function App(){
   try{
    f=await load();for(const n of [iv,ia,webp,sound,tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}
    await f.writeFile(iv,await fetchFile(video));if(audio)await f.writeFile(ia,await fetchFile(audio));
-   const base=audio?['-ss',String(audioStart),'-t',String(duration),'-i',ia]:[];
-   const videoArgs=['-ss',String(start),'-t',String(duration),'-i',iv];
-   setProgress(18);setStatus('Codificando sticker animado WebP…');
-   let code=await f.exec([...videoArgs,'-vf','scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,fps=15,format=yuva420p','-an','-c:v','libwebp','-lossless','0','-q:v','55','-compression_level','6','-loop','0','-t',String(duration),'-y',webp]);
-   if(code!==0)throw new Error('El motor multimedia no pudo codificar WebP animado. '+ffmpegLog.current.split('\n').slice(-4).join(' '));
-   let image=await f.readFile(webp);
-   if(image.length>500*1024){await f.deleteFile(webp);code=await f.exec([...videoArgs,'-vf','scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,fps=12,format=yuva420p','-an','-c:v','libwebp','-lossless','0','-q:v','38','-compression_level','6','-loop','0','-t',String(duration),'-y',webp]);if(code!==0)throw new Error('No se pudo optimizar la animación WebP.');image=await f.readFile(webp);}
-   if(image.length>500*1024)throw new Error('La animación supera 500 KB incluso optimizada. Reduce la duración o usa un video más sencillo.');
+   setProgress(18);setStatus('Codificando WebP y ajustando automáticamente la duración al límite de 500 KB…');
+   const profiles=[{fps:15,q:55},{fps:12,q:42},{fps:10,q:34},{fps:8,q:28}];
+   const sizeLimit=500*1024;
+   let finalDuration=Number(duration),image=null,fit=false;
+   for(const profile of profiles){
+    let candidate=Number(duration);
+    while(candidate>=1){
+     try{await f.deleteFile(webp)}catch{}
+     const videoArgs=['-ss',String(start),'-t',String(candidate),'-i',iv];
+     code=await f.exec([...videoArgs,'-vf',`scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,fps=${profile.fps},format=yuva420p`,'-an','-c:v','libwebp','-lossless','0','-q:v',String(profile.q),'-compression_level','6','-loop','0','-t',String(candidate),'-y',webp]);
+     if(code!==0)throw new Error('No se pudo codificar la animación WebP.');
+     image=await f.readFile(webp);
+     if(image.length<=sizeLimit){finalDuration=Number(candidate.toFixed(2));fit=true;break;}
+     const ratio=Math.sqrt(sizeLimit/image.length)*0.94;
+     const next=Math.min(candidate-0.25,candidate*ratio);
+     candidate=Number(Math.max(0.99,next).toFixed(2));
+    }
+    if(fit)break;
+   }
+   if(!fit)throw new Error('No se pudo ajustar la animación al límite de 500 KB ni reduciendo automáticamente la duración hasta 1 segundo. Prueba con un video de menor complejidad visual.');
+   if(finalDuration<Number(duration)){setDuration(finalDuration);setStatus('Duración ajustada automáticamente a '+finalDuration.toFixed(1)+' s para respetar el límite de 500 KB.');}
    setProgress(55);setStatus('Generando el sonido compatible M4A…');
-   const audioInputArgs=audio?['-ss',String(audioStart),'-t',String(duration),'-i',ia]:[];
+   const audioInputArgs=audio?['-ss',String(audioStart),'-t',String(finalDuration),'-i',ia]:[];
    const map=audio?['-map','1:a:0']:['-map','0:a:0'];
    const inputs=audio?[...videoArgs,...audioInputArgs]:videoArgs;
-   code=await f.exec([...inputs,...map,'-vn','-t',String(duration),'-ac','1','-ar','48000','-af','loudnorm=I=-16:TP=-1.5:LRA=11','-c:a','aac','-b:a','64k','-use_editlist','0','-map_metadata','-1','-y',sound]);
+   code=await f.exec([...inputs,...map,'-vn','-t',String(finalDuration),'-ac','1','-ar','48000','-af','loudnorm=I=-16:TP=-1.5:LRA=11','-c:a','aac','-b:a','64k','-use_editlist','0','-map_metadata','-1','-y',sound]);
    if(code!==0)throw new Error('El video no contiene audio legible. Añade un archivo de audio para este sticker.');
    const soundData=await f.readFile(sound);if(!soundData?.length||soundData.length>1000000)throw new Error('El audio generado supera 1 MB o está vacío.');
    setProgress(82);setStatus('Creando icono de portada y validando…');
    code=await f.exec(['-ss',String(start),'-i',iv,'-frames:v','1','-vf','scale=96:96:force_original_aspect_ratio=decrease,pad=96:96:(ow-iw)/2:(oh-ih)/2:color=0x00000000','-y',tray]);
    if(code!==0)throw new Error('No se pudo crear la portada del paquete.');
    const trayData=await f.readFile(tray);if(trayData.length>50*1024)throw new Error('La portada supera el límite de 50 KB.');
-   const record={id,name:stickerName.trim().slice(0,60)||'Sticker '+(stickers.length+1),imageBlob:new Blob([image],{type:'image/webp'}),soundBlob:new Blob([soundData],{type:'audio/mp4'}),trayBlob:new Blob([trayData],{type:'image/png'}),duration:Number(duration),createdAt:Date.now()};
+   const record={id,name:stickerName.trim().slice(0,60)||'Sticker '+(stickers.length+1),imageBlob:new Blob([image],{type:'image/webp'}),soundBlob:new Blob([soundData],{type:'audio/mp4'}),trayBlob:new Blob([trayData],{type:'image/png'}),duration:Number(finalDuration),createdAt:Date.now()};
    await dbPut(record);setStickers(prev=>[...prev,{...record,imageUrl:URL.createObjectURL(record.imageBlob)}]);setProgress(100);setStatus('Sticker animado con sonido guardado en tu colección.');
   }catch(e){console.error(e,ffmpegLog.current);setError('No se pudo crear el sticker: '+(e?.message||String(e)).slice(0,380));setStatus('');}
   finally{if(f)for(const n of [iv,ia,webp,sound,tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}setLoading(false);}
