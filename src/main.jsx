@@ -27,11 +27,12 @@ function App(){
  const load=async()=>{if(ffmpegRef.current)return ffmpegRef.current;const f=new FFmpeg();f.on('log',({message})=>{ffmpegLog.current=(ffmpegLog.current+'\n'+message).slice(-1800);});f.on('progress',({progress:p})=>{setProgress(Math.max(15,Math.min(92,15+Math.round(p*75))));});setStatus('Preparando motor multimedia…');await f.load({coreURL:await toBlobURL(CORE+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(CORE+'/ffmpeg-core.wasm','application/wasm')});ffmpegRef.current=f;return f;};
  const createOneSticker=async(video,index,total)=>{
   setProgress(2);setError('');setStatus('Preparando sticker '+(index+1)+' de '+total+'…');
-  const id=makeId(),iv='source.'+(video.name.split('.').pop()||'mp4'),ia=audio?'sound-source.'+(audio.name.split('.').pop()||'mp3'):null,webp='sticker.webp',tray='tray.png';
-  let sound='sound.opus',soundFormat='opus';
+  const id=makeId(),iv='source-'+id+'.'+(video.name.split('.').pop()||'mp4'),ia=audio?'sound-source-'+id+'.'+(audio.name.split('.').pop()||'mp3'):null,webp='sticker-'+id+'.webp',tray='tray-'+id+'.png';
+  let sound='sound-'+id+'.opus',soundFormat='opus';
   let f=null,code=0;
   try{
-   f=await load();for(const n of [iv,ia,webp,'sound.opus','sound.m4a',tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}
+   ffmpegLog.current='';
+   f=await load();for(const n of [iv,ia,webp,sound,'sound-'+id+'.opus','sound-'+id+'.m4a',tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}
    await f.writeFile(iv,await fetchFile(video));if(audio)await f.writeFile(ia,await fetchFile(audio));
    setProgress(18);setStatus('Codificando WebP y ajustando automáticamente la duración al límite de 500 KB…');
    const profiles=[{fps:15,q:55},{fps:12,q:42},{fps:10,q:34},{fps:8,q:28}];
@@ -63,7 +64,7 @@ function App(){
    code=await f.exec([...audioBase,'-c:a','libopus','-b:a','32k','-vbr','on','-compression_level','10','-y',sound]);
    if(code!==0){
     try{await f.deleteFile(sound)}catch{}
-    sound='sound.m4a';soundFormat='m4a';
+    sound='sound-'+id+'.m4a';soundFormat='m4a';
     setStatus('Este motor no dispone de codificación Opus. Generando M4A AAC compatible…');
     code=await f.exec([...audioBase,'-c:a','aac','-b:a','64k','-use_editlist','0','-y',sound]);
    }
@@ -79,7 +80,13 @@ function App(){
    const record={id,name:(stickerName.trim().slice(0,48)||'Sticker')+(total>1?' '+(index+1):''),imageBlob:new Blob([image],{type:'image/webp'}),soundBlob:new Blob([soundData],{type:soundFormat==='opus'?'audio/ogg':'audio/mp4'}),soundFormat,trayBlob:new Blob([trayData],{type:'image/png'}),duration:Number(finalDuration),createdAt:Date.now()};
    await dbPut(record);setStickers(prev=>[...prev,{...record,imageUrl:URL.createObjectURL(record.imageBlob)}]);setProgress(100);setStatus('Sticker animado con sonido guardado en tu colección.');
   }catch(e){console.error(e,ffmpegLog.current);throw new Error('Sticker '+(index+1)+': '+(e?.message||String(e)).slice(0,300));}
-  finally{if(f)for(const n of [iv,ia,webp,'sound.opus','sound.m4a',tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}}
+  finally{
+   if(f){
+    for(const n of [iv,ia,webp,sound,'sound-'+id+'.opus','sound-'+id+'.m4a',tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}
+    try{f.terminate()}catch{}
+    if(ffmpegRef.current===f)ffmpegRef.current=null;
+   }
+  }
  };
  const createSticker=async()=>{
   const queue=[video,...batchVideos].filter(Boolean).slice(0,3);
