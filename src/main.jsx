@@ -1,7 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import{createRoot}from'react-dom/client';
 import{FFmpeg}from'@ffmpeg/ffmpeg';
-import JSZip from 'jszip';
 import{fetchFile,toBlobURL}from'@ffmpeg/util';
 import{AudioLines,Check,ChevronRight,Download,Film,Link2,LoaderCircle,Music2,ShieldCheck,Sparkles,Upload,Volume2,X}from'lucide-react';
 import'./styles.css';
