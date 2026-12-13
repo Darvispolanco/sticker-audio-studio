@@ -8,10 +8,10 @@ import'./styles.css';
 const CORE='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
 const mediaKind=f=>{const ext=(f?.name||'').split('.').pop().toLowerCase();if(f?.type?.startsWith('video/')||['mp4','mov','m4v','webm','mkv','3gp','avi'].includes(ext))return 'video';if(f?.type?.startsWith('image/')||['jpg','jpeg','png','webp','gif','bmp'].includes(ext))return 'image';return 'unknown';};
 function App(){
- const[video,setVideo]=useState(null),[audio,setAudio]=useState(null),[videoUrl,setVideoUrl]=useState(''),[audioUrl,setAudioUrl]=useState(''),[tiktok,setTiktok]=useState(''),[embedUrl,setEmbedUrl]=useState(''),[duration,setDuration]=useState(5),[start,setStart]=useState(0),[audioStart,setAudioStart]=useState(0),[videoDuration,setVideoDuration]=useState(30),[audioDuration,setAudioDuration]=useState(30),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[resultUrl,setResultUrl]=useState(''),[error,setError]=useState(''),[stickerUrl,setStickerUrl]=useState(''),[soundUrl,setSoundUrl]=useState(''),[packageUrl,setPackageUrl]=useState('');
+ const[video,setVideo]=useState(null),[audio,setAudio]=useState(null),[videoUrl,setVideoUrl]=useState(''),[audioUrl,setAudioUrl]=useState(''),[tiktok,setTiktok]=useState(''),[embedUrl,setEmbedUrl]=useState(''),[duration,setDuration]=useState(5),[start,setStart]=useState(0),[audioStart,setAudioStart]=useState(0),[videoDuration,setVideoDuration]=useState(30),[audioDuration,setAudioDuration]=useState(30),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[resultUrl,setResultUrl]=useState(''),[error,setError]=useState(''),[stickerUrl,setStickerUrl]=useState(''),[soundUrl,setSoundUrl]=useState(''),[soundName,setSoundName]=useState(''),[packageUrl,setPackageUrl]=useState('');
  const ffmpegRef=useRef(null),videoInput=useRef(null),audioInput=useRef(null),ffmpegLog=useRef('');
  useEffect(()=>()=>{[videoUrl,audioUrl,resultUrl,stickerUrl,soundUrl,packageUrl].forEach(u=>u&&URL.revokeObjectURL(u));},[videoUrl,audioUrl,resultUrl]);
- const chooseVideo=f=>{if(!f)return;if(mediaKind(f)==='unknown')return setError('No se reconoce el archivo. Selecciona un video MP4, MOV o WebM, o una imagen JPG/PNG.');setVideo(f);setVideoUrl(URL.createObjectURL(f));setResultUrl('');setStickerUrl('');setSoundUrl('');setPackageUrl('');setStart(0);setVideoDuration(30);if(videoInput.current)videoInput.current.value='';setError('');};
+ const chooseVideo=f=>{if(!f)return;if(mediaKind(f)==='unknown')return setError('No se reconoce el archivo. Selecciona un video MP4, MOV o WebM, o una imagen JPG/PNG.');setVideo(f);setVideoUrl(URL.createObjectURL(f));setResultUrl('');setStickerUrl('');setSoundUrl('');setSoundName('');setPackageUrl('');setStart(0);setVideoDuration(30);if(videoInput.current)videoInput.current.value='';setError('');};
  const chooseAudio=f=>{if(!f)return;if(!f.type.startsWith('audio/'))return setError('Selecciona un archivo de audio.');setAudio(f);setAudioUrl(URL.createObjectURL(f));setResultUrl('');setStickerUrl('');setSoundUrl('');setPackageUrl('');setAudioStart(0);setAudioDuration(30);if(audioInput.current)audioInput.current.value='';setError('');};
  const previewTikTok=async()=>{try{const raw=tiktok.trim();if(!raw)throw new Error('Pega un enlace de TikTok.');const u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);if(!/(^|\.)tiktok\.com$/i.test(u.hostname))throw new Error('El enlace no pertenece a TikTok.');let id=u.pathname.match(/\/video\/(\d+)/)?.[1];if(!id){setStatus('Resolviendo enlace corto de TikTok…');const response=await fetch('https://www.tiktok.com/oembed?url='+encodeURIComponent(u.href));if(!response.ok)throw new Error('TikTok no pudo resolver este enlace.');const data=await response.json();id=String(data.html||'').match(/video\/(\d+)/)?.[1]||String(data.embed_product_id||'').match(/(\d+)/)?.[1];}if(!id)throw new Error('No se encontró un video público en ese enlace.');setEmbedUrl('https://www.tiktok.com/embed/v2/'+id);setError('');setStatus('');}catch(e){setStatus('');setError((e.message||'No se pudo abrir el enlace.')+' Si es privado, eliminado o restringido, abre el video en TikTok y comparte el enlace público.');}};
  const load=async()=>{if(ffmpegRef.current)return ffmpegRef.current;const f=new FFmpeg();f.on('log',({message})=>{ffmpegLog.current=(ffmpegLog.current+'\n'+message).slice(-1800);});f.on('progress',({progress:p})=>{setProgress(Math.max(35,Math.min(97,35+Math.round(p*62))));setStatus('Convirtiendo video y codificando audio…');});setStatus('Preparando motor multimedia…');await f.load({coreURL:await toBlobURL(CORE+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(CORE+'/ffmpeg-core.wasm','application/wasm')});ffmpegRef.current=f;return f;};
@@ -25,7 +25,7 @@ function App(){
   let f=null;
   try{
    f=await load();
-   for(const name of [iv,ia,'sticker.webp','sticker.opus','sticker.m4a'].filter(Boolean)){try{await f.deleteFile(name)}catch{}}
+   for(const name of [iv,ia,'sticker.webp','sticker.opus','sticker.m4a','tray.png'].filter(Boolean)){try{await f.deleteFile(name)}catch{}}
    setProgress(15);setStatus('Leyendo video y preparando fotogramas…');
    await f.writeFile(iv,await fetchFile(video));
    if(audio)await f.writeFile(ia,await fetchFile(audio));
@@ -38,36 +38,40 @@ function App(){
    if(webpCode!==0)throw new Error('No se pudo codificar WebP animado. '+ffmpegLog.current.split('\n').slice(-4).join(' '));
    const webpData=await f.readFile('sticker.webp');
    if(!webpData||webpData.length<100)throw new Error('El sticker WebP generado está vacío.');
+   if(webpData.length>500*1024){throw new Error('El sticker supera 500 KB, el límite de WhatsApp. Prueba con un fragmento más corto o menos movimiento.');}
+   const trayCode=await f.exec(['-i','sticker.webp','-frames:v','1','-vf','scale=96:96:force_original_aspect_ratio=decrease,pad=96:96:(ow-iw)/2:(oh-ih)/2:color=0x00000000','-f','image2','tray.png']);
+   if(trayCode!==0)throw new Error('No se pudo crear el icono del paquete.');
+   const trayData=await f.readFile('tray.png');
    let audioName=null,audioData=null;
    const hasEmbeddedAudio=sourceIsVideo&&!audio;
    if(audio||hasEmbeddedAudio){
     setProgress(62);setStatus('Extrayendo y codificando el sonido en Opus…');
     const audioInput=audio?ia:iv;
     const audioSeek=audio?audioStart:start;
-    const opusArgs=['-ss',String(audioSeek),'-t',String(duration),'-i',audioInput,'-vn','-map','0:a:0','-ac','1','-ar','48000','-af','loudnorm=I=-16:TP=-1.5:LRA=11','-c:a','libopus','-b:a','32k','-vbr','on','-application','audio','-map_metadata','-1','sticker.opus'];
+    const opusArgs=['-ss',String(audioSeek),'-t',String(duration),'-i',audioInput,'-vn','-map','0:a:0?','-ac','1','-ar','48000','-af','loudnorm=I=-16:TP=-1.5:LRA=11','-c:a','libopus','-b:a','32k','-vbr','on','-application','audio','-map_metadata','-1','sticker.opus'];
     let audioCode=await f.exec(opusArgs);
-    if(audioCode===0){audioName='sticker.opus';audioData=await f.readFile(audioName);}
+    if(audioCode===0){const candidate=await f.readFile('sticker.opus');if(candidate&&candidate.length>=100){audioName='sticker.opus';audioData=candidate;}}
     else{
      setStatus('Preparando audio AAC compatible…');
      const aacArgs=['-ss',String(audioSeek),'-t',String(duration),'-i',audioInput,'-vn','-map','0:a:0','-ac','1','-ar','48000','-af','loudnorm=I=-16:TP=-1.5:LRA=11','-c:a','aac','-b:a','64k','-use_editlist','0','-map_metadata','-1','-movflags','+faststart','sticker.m4a'];
      audioCode=await f.exec(aacArgs);
-     if(audioCode!==0)throw new Error('No se pudo extraer el audio ni codificarlo en Opus/AAC. '+ffmpegLog.current.split('\n').slice(-4).join(' '));
-     audioName='sticker.m4a';audioData=await f.readFile(audioName);
+     if(audioCode===0){const candidate=await f.readFile('sticker.m4a');if(candidate&&candidate.length>=100){audioName='sticker.m4a';audioData=candidate;}}
+     if(!audioData&&audio)throw new Error('No se pudo codificar el archivo de audio seleccionado. '+ffmpegLog.current.split('\n').slice(-4).join(' '));
     }
-    if(!audioData||audioData.length<100)throw new Error('El archivo de sonido está vacío.');
-    if(audioData.length>1024*1024)throw new Error('El audio supera el límite de 1 MB de WhatsApp. Reduce la duración o usa un fragmento con menos sonido.');
+    if(audioData&&audioData.length>1024*1024)throw new Error('El audio supera el límite de 1 MB de WhatsApp. Reduce la duración o usa un fragmento con menos sonido.');
    }
    const zip=new JSZip();
    const folder=zip.folder('sticker-audio-studio');
    folder.file('sticker.webp',webpData);
+   folder.file('tray.png',trayData);
    if(audioName)folder.file(audioName,audioData);
-   const manifest={sticker_packs:[{identifier:'sticker_audio_studio_'+Date.now(),name:'Sticker Audio Studio',publisher:'Sticker Audio Studio',tray_image_file:'sticker.webp',image_data_version:'1',animated_sticker_pack:true,stickers:[{image_file:'sticker.webp',emojis:['✨'],...(audioName?{sound_file:audioName}:{})}]}]};
+   const manifest={sticker_packs:[{identifier:'sticker_audio_studio_'+Date.now(),name:'Sticker Audio Studio',publisher:'Sticker Audio Studio',tray_image_file:'tray.png',image_data_version:'1',animated_sticker_pack:true,stickers:[{image_file:'sticker.webp',emojis:['✨'],...(audioName?{sound_file:audioName}:{})}]}]};
    folder.file('contents.json',JSON.stringify(manifest,null,2));
    folder.file('LEEME.txt','Sticker animado generado por Sticker Audio Studio.\nIncluye sticker.webp y '+(audioName||'sin archivo de sonido')+'.\nWhatsApp requiere un paquete de al menos 3 stickers distintos para instalarlo. Este ZIP contiene un sticker individual y aún no es instalable como paquete.');
    setProgress(88);setStatus('Empaquetando sticker y sonido…');
    const zipBlob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:5}});
    setStickerUrl(URL.createObjectURL(new Blob([webpData],{type:'image/webp'})));
-   if(audioData)setSoundUrl(URL.createObjectURL(new Blob([audioData],{type:audioName==='sticker.opus'?'audio/ogg':'audio/mp4'})));
+   if(audioData)setSoundUrl(URL.createObjectURL(new Blob([audioData],{type:audioName==='sticker.opus'?'audio/ogg':'audio/mp4'})));setSoundName(audioName);
    setPackageUrl(URL.createObjectURL(zipBlob));
    setProgress(100);setStatus('Sticker animado generado correctamente.');
   }catch(e){
@@ -95,7 +99,7 @@ function App(){
  {loading&&<div className="progress-wrap"><div className="progress-track"><span style={{width:progress+'%'}}/></div><small>{status} · {progress}%</small></div>}
  {error&&<p className="error">{error}</p>}
  {!loading&&status&&<p className="success"><Check/> {status}</p>}
- {stickerUrl&&<div className="generated"><b><Check/> Sticker WebP generado</b><img src={stickerUrl} alt="Sticker generado"/><button onClick={()=>downloadAsset(stickerUrl,'sticker.webp')}><Download/> Descargar sticker WebP</button>{soundUrl&&<button onClick={()=>downloadAsset(soundUrl,soundUrl.includes('')?'sticker-audio':'sticker-audio') }><Download/> Descargar audio</button>}<button className="primary-download" onClick={()=>downloadAsset(packageUrl,'sticker-audio-studio.zip')}><Download/> Descargar paquete ZIP</button><p>Este ZIP contiene un sticker. Para instalarlo como paquete en WhatsApp hacen falta al menos 3 stickers distintos y la integración Android.</p></div>}
+ {stickerUrl&&<div className="generated"><b><Check/> Sticker WebP generado</b><img src={stickerUrl} alt="Sticker generado"/><button onClick={()=>downloadAsset(stickerUrl,'sticker.webp')}><Download/> Descargar sticker WebP</button>{soundUrl&&<button onClick={()=>downloadAsset(soundUrl,soundName||'sticker.opus')}><Download/> Descargar audio</button>}<button className="primary-download" onClick={()=>downloadAsset(packageUrl,'sticker-audio-studio.zip')}><Download/> Descargar paquete ZIP</button><p>Este ZIP contiene un sticker. Para instalarlo como paquete en WhatsApp hacen falta al menos 3 stickers distintos y la integración Android.</p></div>}
  </div>
  </section><footer><b><AudioLines/> Sticker Audio Studio</b><p>Los archivos se procesan localmente en tu navegador; no se envían a nuestros servidores.</p><small>Proyecto independiente, no afiliado a WhatsApp, Meta ni TikTok.</small></footer></main>;
 }
