@@ -16,7 +16,7 @@ async function dbDelete(id){const db=await openDB();return new Promise((resolve,
 const makeId=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const ascii=(bytes,start=0,length=4)=>String.fromCharCode(...Array.from(bytes.slice(start,start+length)));
 function App(){
- const[video,setVideo]=useState(null),[batchVideos,setBatchVideos]=useState([]),[cropZoom,setCropZoom]=useState(1),[cropX,setCropX]=useState(50),[cropY,setCropY]=useState(50),[audio,setAudio]=useState(null),[videoUrl,setVideoUrl]=useState(''),[audioUrl,setAudioUrl]=useState(''),[tiktok,setTiktok]=useState(''),[embedUrl,setEmbedUrl]=useState(''),[duration,setDuration]=useState(5),[start,setStart]=useState(0),[audioStart,setAudioStart]=useState(0),[videoDuration,setVideoDuration]=useState(30),[audioDuration,setAudioDuration]=useState(30),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[error,setError]=useState(''),[stickerName,setStickerName]=useState('Mi sticker'),[stickers,setStickers]=useState([]),[packName,setPackName]=useState('Mis stickers con sonido'),[packBusy,setPackBusy]=useState(false),[packStatus,setPackStatus]=useState(''),[pendingPackage,setPendingPackage]=useState(null);
+ const[video,setVideo]=useState(null),[batchVideos,setBatchVideos]=useState([]),[retryQueue,setRetryQueue]=useState([]),[cropZoom,setCropZoom]=useState(1),[cropX,setCropX]=useState(50),[cropY,setCropY]=useState(50),[audio,setAudio]=useState(null),[videoUrl,setVideoUrl]=useState(''),[audioUrl,setAudioUrl]=useState(''),[tiktok,setTiktok]=useState(''),[embedUrl,setEmbedUrl]=useState(''),[duration,setDuration]=useState(5),[start,setStart]=useState(0),[audioStart,setAudioStart]=useState(0),[videoDuration,setVideoDuration]=useState(30),[audioDuration,setAudioDuration]=useState(30),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[error,setError]=useState(''),[stickerName,setStickerName]=useState('Mi sticker'),[stickers,setStickers]=useState([]),[packName,setPackName]=useState('Mis stickers con sonido'),[packBusy,setPackBusy]=useState(false),[packStatus,setPackStatus]=useState(''),[pendingPackage,setPendingPackage]=useState(null);
  const ffmpegRef=useRef(null),videoInput=useRef(null),audioInput=useRef(null),ffmpegLog=useRef(''),batchInput=useRef(null);
  useEffect(()=>{dbAll().then(rows=>setStickers(rows.map(x=>({...x,imageUrl:URL.createObjectURL(x.imageBlob)})))).catch(e=>setError('No se pudo abrir la colección local: '+e.message));},[]);
  useEffect(()=>{return()=>[videoUrl,audioUrl].forEach(u=>u&&URL.revokeObjectURL(u));},[videoUrl,audioUrl]);
@@ -89,23 +89,48 @@ function App(){
   }
  };
  const createSticker=async()=>{
-  const queue=[...(video?[{file:video,settings:{duration,start,cropZoom,cropX,cropY}}]:[]),...batchVideos.map(item=>({file:item.file,settings:{duration:item.duration,start:item.start,cropZoom:item.cropZoom,cropX:item.cropX,cropY:item.cropY}}))].slice(0,10);
-  if(!queue.length)return setError('Selecciona al menos un video.');
-  setLoading(true);setProgress(0);setError('');setStatus('Iniciando creación de '+queue.length+' stickers…');
-  const created=[];const failures=[];
+  const initialQueue=retryQueue.length?retryQueue:[...(video?[{file:video,settings:{duration,start,cropZoom,cropX,cropY},sourceId:'primary',primary:true}]:[]),...batchVideos.map(item=>({file:item.file,settings:{duration:item.duration,start:item.start,cropZoom:item.cropZoom,cropX:item.cropX,cropY:item.cropY},sourceId:item.id}))].slice(0,10);
+  if(!initialQueue.length)return setError('Selecciona al menos un video.');
+  const queue=initialQueue;
+  setLoading(true);setProgress(0);setError('');setStatus((retryQueue.length?'Reintentando ':'Iniciando creación de ')+queue.length+' stickers…');
+  const failures=[],successful=[];
   try{
    for(let i=0;i<queue.length;i++){
-    try{await createOneSticker(queue[i].file,i,queue.length,queue[i].settings);created.push(queue[i].file.name);setProgress(Math.round(((i+1)/queue.length)*100));setStatus('Sticker '+(i+1)+' de '+queue.length+' creado.');}
-    catch(e){failures.push(e.message);}
-    // Reciclar el motor cada tres conversiones limita la memoria acumulada en teléfonos.
+    const item=queue[i];
+    try{
+     try{await createOneSticker(item.file,i,queue.length,item.settings);}
+     catch(firstError){
+      const reason=String(firstError?.message||firstError);
+      const canRetry=/File could not be read|Code=-1|memory|worker|terminated|fetch failed|network/i.test(reason);
+      if(!canRetry)throw firstError;
+      if(ffmpegRef.current){try{ffmpegRef.current.terminate()}catch{}ffmpegRef.current=null;}
+      setStatus('Recuperando el motor multimedia para reintentar '+item.file.name+'…');
+      await new Promise(resolve=>setTimeout(resolve,250));
+      await createOneSticker(item.file,i,queue.length,item.settings);
+     }
+     successful.push(item);setProgress(Math.round(((i+1)/queue.length)*100));setStatus('Sticker '+(i+1)+' de '+queue.length+' creado.');
+    }catch(e){failures.push({...item,message:e.message||String(e)});}
+    // Reiniciar FFmpeg periódicamente para liberar memoria y archivos temporales.
     if((i+1)%3===0&&ffmpegRef.current){try{ffmpegRef.current.terminate()}catch{}ffmpegRef.current=null;}
    }
   }finally{
    if(ffmpegRef.current){try{ffmpegRef.current.terminate()}catch{}ffmpegRef.current=null;}
-   clearBatchVideos();setLoading(false);
+   setLoading(false);
   }
-  if(failures.length){setError('Se crearon '+created.length+' de '+queue.length+'. '+failures.join(' | '));setStatus('');}
-  else setStatus('Se crearon y guardaron '+created.length+' stickers en tu colección.');
+  const failedItems=failures.map(({message,...item})=>item);
+  setRetryQueue(failedItems);
+  const successfulBatchIds=new Set(successful.filter(item=>!item.primary).map(item=>item.sourceId));
+  if(successfulBatchIds.size){
+   setBatchVideos(prev=>{prev.filter(item=>successfulBatchIds.has(item.id)).forEach(item=>URL.revokeObjectURL(item.url));return prev.filter(item=>!successfulBatchIds.has(item.id));});
+  }
+  if(successful.some(item=>item.primary)){
+   setVideo(null);if(videoUrl)URL.revokeObjectURL(videoUrl);setVideoUrl('');
+  }
+  if(failures.length){
+   setError('Se crearon '+successful.length+' de '+queue.length+'. Quedaron '+failures.length+' pendiente(s); puedes reintentar solo esos videos. '+failures.map(item=>item.message).join(' | '));setStatus('');
+  }else setStatus('Se crearon y guardaron '+successful.length+' stickers en tu colección.');
+ };
+ngth+' stickers en tu colección.');
  };
  const removeSticker=async id=>{const found=stickers.find(x=>x.id===id);if(found?.imageUrl)URL.revokeObjectURL(found.imageUrl);await dbDelete(id);setStickers(s=>s.filter(x=>x.id!==id));setPackStatus('Sticker eliminado de la colección.');};
  const downloadPendingPackage=()=>{
@@ -177,7 +202,7 @@ function App(){
  <div className="native-note"><b>Edición individual de videos adicionales</b><p>Cada video adicional tiene su propia duración y punto de inicio. El sistema ajusta automáticamente la duración de cada sticker si necesita cumplir el límite de 500 KB.</p></div>
  <Step n="03" title="Guarda un sticker individual" desc="Se generan dos archivos compatibles: animación WebP y sonido Opus optimizado (M4A AAC automático como alternativa). No se crea un MP4 final."/>
  <div className="export"><label className="field-label">Nombre del sticker</label><input className="text-field" value={stickerName} onChange={e=>setStickerName(e.target.value)} maxLength="60" placeholder="Ej. Risa con sonido"/><div className="native-note"><b>Validación automática</b><p>WebP animado 512 × 512, máximo 500 KB y hasta 10 segundos. Audio Opus/Ogg recomendado (M4A AAC como alternativa), máximo 1 MB y hasta 10 segundos. Se guarda localmente en este navegador.</p></div>
- <button className="create-button" disabled={loading||(!video&&!batchVideos.length)} onClick={createSticker}>{loading?<><LoaderCircle className="spin"/> Creando sticker…</>:<><Plus/> Crear {Math.min(10,(video?1:0)+batchVideos.length)} sticker(s) en lote</>}</button>
+ <button className="create-button" disabled={loading||(!retryQueue.length&&!video&&!batchVideos.length)} onClick={createSticker}>{loading?<><LoaderCircle className="spin"/> Procesando stickers…</>:retryQueue.length?<><LoaderCircle/> Reintentar {retryQueue.length} sticker(s) pendientes</>:<><Plus/> Crear {Math.min(10,(video?1:0)+batchVideos.length)} sticker(s) en lote</>}</button>
  {loading&&<div className="progress-wrap"><div className="progress-track"><span style={{width:progress+'%'}}/></div><small>{status} · {progress}%</small></div>}{error&&<p className="error">{error}</p>}{!loading&&status&&<p className="success"><Check/> {status}</p>}</div>
  <Step n="04" title="Tu colección" desc="Cada sticker se conserva por separado en este dispositivo."/>
  <div className="collection-head"><b>{stickers.length} / 30 stickers</b><small>Se necesitan 3 para importar un paquete.</small></div>
