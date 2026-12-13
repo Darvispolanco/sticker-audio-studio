@@ -291,8 +291,7 @@ public class MainActivity extends Activity {
                 String sound = sticker.getString("sound_file");
                 checkFile(staging, image, 500 * 1024);
                 if (!image.endsWith(".webp")) throw new Exception("Cada animación debe ser WebP.");
-                if (!(sound.endsWith(".m4a") || sound.endsWith(".opus"))) throw new Exception("Audio incompatible.");
-                checkFile(staging, sound, 1000000);
+                validateSound(staging, sound);
             }
             File dest = new File(new File(getFilesDir(), "packs"), id);
             deleteTree(dest);
@@ -302,6 +301,28 @@ public class MainActivity extends Activity {
         } finally {
             deleteTree(staging);
             if (installed) temp.delete();
+        }
+    }
+
+    private void validateSound(File root, String name) throws Exception {
+        if (name == null || name.length() > 128 || !(name.endsWith(".opus") || name.endsWith(".m4a")))
+            throw new Exception("El audio debe usar .opus o .m4a y el nombre no puede superar 128 caracteres.");
+        checkFile(root, name, 1000000);
+        byte[] header = new byte[8];
+        try (InputStream in = new java.io.FileInputStream(new File(root, name))) {
+            int offset = 0;
+            while (offset < header.length) {
+                int count = in.read(header, offset, header.length - offset);
+                if (count < 0) break;
+                offset += count;
+            }
+            if (name.endsWith(".opus")) {
+                if (offset < 4 || header[0] != 'O' || header[1] != 'g' || header[2] != 'g' || header[3] != 'S')
+                    throw new Exception("El archivo .opus no contiene audio Ogg válido.");
+            } else {
+                if (offset < 8 || header[4] != 'f' || header[5] != 't' || header[6] != 'y' || header[7] != 'p')
+                    throw new Exception("El archivo .m4a no contiene un contenedor MP4/AAC válido.");
+            }
         }
     }
 
