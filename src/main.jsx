@@ -20,7 +20,7 @@ function App(){
   if(mediaKind(video)==='image'&&!audio){setError('Para crear un sticker desde una imagen necesitas añadir un audio.');return;}
   setLoading(true);setProgress(2);setError('');setStatus('Preparando conversión…');
   for(const u of [stickerUrl,soundUrl,packageUrl])if(u)URL.revokeObjectURL(u);
-  setStickerUrl('');setSoundUrl('');setPackageUrl('');
+  setStickerUrl('');setSoundUrl('');setSoundName('');setPackageUrl('');
   const iv='source.'+(video.name.split('.').pop()||'mp4'),ia=audio?'sound-source.'+(audio.name.split('.').pop()||'mp3'):null;
   let f=null;
   try{
@@ -80,7 +80,7 @@ function App(){
    setError('No se pudo crear el sticker: '+detail);
    setStatus('');
   }finally{
-   if(f)for(const name of [iv,ia,'sticker.webp','sticker.opus','sticker.m4a'].filter(Boolean)){try{await f.deleteFile(name)}catch{}}
+   if(f)for(const name of [iv,ia,'sticker.webp','sticker.opus','sticker.m4a','tray.png'].filter(Boolean)){try{await f.deleteFile(name)}catch{}}
    setLoading(false);
   }
  };
