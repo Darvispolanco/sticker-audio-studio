@@ -118,7 +118,8 @@ function App(){
      setPendingPackage(null);
      setPackStatus('Paquete importado directamente en Sticker Audio Studio. Abre Mis paquetes y pulsa Agregar paquete a WhatsApp.');
     }else{
-     setPackStatus(String(nativeResult||'No se pudo importar el paquete.')+' Puedes usar Importar ZIP desde la aplicación para seleccionar el archivo manualmente.');
+     setPendingPackage(null);
+     setPackStatus('La aplicación rechazó el paquete: '+String(nativeResult||'error de importación')+'. Revisa que contenga entre 3 y 30 stickers válidos y respete los límites de tamaño.');
     }
     return;
    }
