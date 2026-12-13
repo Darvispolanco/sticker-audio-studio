@@ -1,35 +1,51 @@
 # Sticker Audio Studio
 
-Aplicación web para preparar videos cuadrados con audio y convertirlos en stickers con sonido desde WhatsApp cuando la función está disponible en la cuenta.
+Creador de **stickers animados con audio individual** para WhatsApp.
 
-## Funciones iniciales
-- Importar video o imagen desde el dispositivo.
-- Añadir una pista de audio independiente.
-- Ajustar duración y puntos de inicio.
-- Vista previa de enlaces públicos de TikTok compatibles con el formato de inserción.
-- Exportar MP4 cuadrado de 512 × 512, H.264 y audio AAC.
-- Procesamiento en el navegador mediante FFmpeg WebAssembly.
+## Flujo de creación
 
-## Desarrollo
-Requiere Node.js 20 o superior.
+1. Importa un video local. Los enlaces de TikTok se pueden previsualizar; la página no descarga contenido desde TikTok.
+2. Usa el audio original o selecciona una pista propia.
+3. Genera la animación WebP (512 × 512) y el sonido AAC/M4A por separado.
+4. Guarda cada sticker en la colección local del navegador.
+5. Reúne entre 3 y 30 stickers animados con audio.
+6. Comparte el ZIP del paquete con la aplicación Android Sticker Audio Studio.
+7. En Android, pulsa **Agregar paquete a WhatsApp** y confirma la importación.
+
+## Requisitos de WhatsApp
+
+- Los paquetes animados admiten entre 3 y 30 stickers.
+- WebP animado: 512 × 512, hasta 500 KB y máximo 10 segundos.
+- Audio: AAC en M4A (sin edit list), hasta 1 MB y máximo 10 segundos.
+- WhatsApp debe admitir stickers con sonido. La integración oficial actual documenta esta función para versiones compatibles de WhatsApp Android.
+
+## Componentes
+
+- `src/`: creador web React + Vite; FFmpeg WebAssembly realiza la conversión en el navegador.
+- `android/`: aplicación Android complementaria que recibe paquetes ZIP, conserva los archivos y expone el ContentProvider que WhatsApp consulta.
+- `.github/workflows/`: publicación web y compilación de la aplicación Android.
+
+## Desarrollo web
 
 ```bash
 npm install
 npm run dev
+npm run build
 ```
 
-Compilar: `npm run build`.
+## Compilar Android
 
-## Publicación
-El repositorio incluye GitHub Actions para compilar y publicar en GitHub Pages. La URL prevista será:
-https://darvispolanco.github.io/sticker-audio-studio/
+```bash
+cd android
+gradle :app:assembleDebug
+```
 
-## TikTok y WhatsApp
-La vista previa de TikTok no descarga ni extrae el video. Las restricciones de acceso, autenticación y CORS impiden garantizar la importación directa de cualquier enlace. Si el video no puede importarse desde el enlace, guarda una copia mediante las opciones oficiales de TikTok e impórtala como archivo.
-
-La aplicación prepara un MP4 con imagen y sonido. La conversión a sticker nativo con icono de audio se realiza dentro de WhatsApp, si la función está habilitada para esa cuenta y versión. El MP4 no es por sí solo un sticker nativo.
+El APK de depuración se genera en `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Privacidad
-Los archivos se procesan en el navegador y no se envían a un servidor de Sticker Audio Studio. FFmpeg WebAssembly se carga desde un CDN externo.
 
-Proyecto independiente; no afiliado a WhatsApp, Meta ni TikTok.
+Los videos y audios se procesan localmente en el navegador. Los stickers guardados permanecen en IndexedDB del navegador. El ZIP solo se comparte cuando el usuario pulsa la acción de compartir.
+
+## Estado
+
+La web y el proyecto Android están implementados en esta rama. La integración debe probarse en un dispositivo Android real con una versión de WhatsApp compatible antes de considerarse verificada de extremo a extremo.

@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.darvinflowx.stickeraudiostudio'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.darvinflowx.stickeraudiostudio'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        buildConfigField 'String', 'CONTENT_PROVIDER_AUTHORITY', '"com.darvinflowx.stickeraudiostudio.stickercontentprovider"'
+    }
+    buildFeatures { buildConfig true }
+    androidResources { noCompress 'webp', 'opus', 'm4a' }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

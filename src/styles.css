@@ -11,3 +11,19 @@
 .generated button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;border:1px solid #566174;border-radius:9px;background:#293242;color:#f4f5f8;font-size:11px;font-weight:700;cursor:pointer}
 .generated button svg{width:15px}.generated button.primary-download{background:#b9f36b;border-color:#b9f36b;color:#11170d}
 .generated p{font-size:10px;line-height:1.6;color:#aeb6c4;margin:2px 0 0}
+
+.field-label{display:block;margin:2px 0 8px;color:#aeb6c4;font-size:11px;font-weight:700}
+.text-field{width:100%;padding:12px 13px;border:1px solid #465064;border-radius:9px;background:#151b26;color:#f4f5f8;font:12px 'DM Sans',sans-serif;outline:none}
+.text-field:focus{border-color:#b9f36b}
+.collection-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 12px;color:#c9f48d;font-size:12px}
+.collection-head small{color:#929cad;font-size:10px;text-align:right}
+.empty-collection{padding:22px;text-align:center;border:1px dashed #465064;border-radius:12px;color:#929cad;font-size:12px}
+.sticker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sticker-card{min-width:0;padding:10px;background:#202735;border:1px solid #ffffff12;border-radius:12px;display:flex;flex-direction:column;gap:7px}
+.sticker-card img{width:100%;aspect-ratio:1;object-fit:contain;background:#111722;border-radius:8px}
+.sticker-card>b{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sticker-card small{display:flex;align-items:center;gap:4px;color:#9da8b8;font-size:9px}
+.sticker-card small svg{width:12px}
+.sticker-card button{display:flex;justify-content:center;align-items:center;gap:5px;padding:7px 4px;border:1px solid #465064;border-radius:7px;background:#293242;color:#ffaaaa;font-size:10px}
+.sticker-card button svg{width:13px}
+@media(max-width:600px){.sticker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.collection-head{align-items:flex-start;flex-direction:column}.collection-head small{text-align:left}}
