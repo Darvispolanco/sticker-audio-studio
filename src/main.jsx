@@ -15,7 +15,7 @@ async function dbPut(value){const db=await openDB();return new Promise((resolve,
 async function dbDelete(id){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
 const makeId=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 function App(){
- const[video,setVideo]=useState(null),[batchVideos,setBatchVideos]=useState([]),[audio,setAudio]=useState(null),[videoUrl,setVideoUrl]=useState(''),[audioUrl,setAudioUrl]=useState(''),[tiktok,setTiktok]=useState(''),[embedUrl,setEmbedUrl]=useState(''),[duration,setDuration]=useState(5),[start,setStart]=useState(0),[audioStart,setAudioStart]=useState(0),[videoDuration,setVideoDuration]=useState(30),[audioDuration,setAudioDuration]=useState(30),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[error,setError]=useState(''),[stickerName,setStickerName]=useState('Mi sticker'),[stickers,setStickers]=useState([]),[packName,setPackName]=useState('Mis stickers con sonido'),[packBusy,setPackBusy]=useState(false),[packStatus,setPackStatus]=useState('');
+ const[video,setVideo]=useState(null),[batchVideos,setBatchVideos]=useState([]),[audio,setAudio]=useState(null),[videoUrl,setVideoUrl]=useState(''),[audioUrl,setAudioUrl]=useState(''),[tiktok,setTiktok]=useState(''),[embedUrl,setEmbedUrl]=useState(''),[duration,setDuration]=useState(5),[start,setStart]=useState(0),[audioStart,setAudioStart]=useState(0),[videoDuration,setVideoDuration]=useState(30),[audioDuration,setAudioDuration]=useState(30),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[error,setError]=useState(''),[stickerName,setStickerName]=useState('Mi sticker'),[stickers,setStickers]=useState([]),[packName,setPackName]=useState('Mis stickers con sonido'),[packBusy,setPackBusy]=useState(false),[packStatus,setPackStatus]=useState(''),[pendingPackage,setPendingPackage]=useState(null);
  const ffmpegRef=useRef(null),videoInput=useRef(null),audioInput=useRef(null),ffmpegLog=useRef(''),batchInput=useRef(null);
  useEffect(()=>{dbAll().then(rows=>setStickers(rows.map(x=>({...x,imageUrl:URL.createObjectURL(x.imageBlob)})))).catch(e=>setError('No se pudo abrir la colección local: '+e.message));},[]);
  useEffect(()=>{return()=>[videoUrl,audioUrl].forEach(u=>u&&URL.revokeObjectURL(u));},[videoUrl,audioUrl]);
@@ -84,6 +84,14 @@ function App(){
   else setStatus('Se crearon y guardaron '+created.length+' stickers en tu colección.');
  };
  const removeSticker=async id=>{const found=stickers.find(x=>x.id===id);if(found?.imageUrl)URL.revokeObjectURL(found.imageUrl);await dbDelete(id);setStickers(s=>s.filter(x=>x.id!==id));setPackStatus('Sticker eliminado de la colección.');};
+ const downloadPendingPackage=()=>{
+  if(!pendingPackage?.blob)return;
+  const url=URL.createObjectURL(pendingPackage.blob),a=document.createElement('a');
+  a.href=url;a.download=pendingPackage.name;a.style.display='none';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  setPackStatus('Descarga solicitada. Busca el ZIP en Descargas; después ábrelo o compártelo con Sticker Audio Studio para importarlo.');
+ };
  const createPackage=async()=>{
   if(stickers.length<3)return setPackStatus('Necesitas al menos 3 stickers animados con sonido.');
   if(stickers.length>30)return setPackStatus('Un paquete admite un máximo de 30 stickers. Divide la colección en varios paquetes.');
@@ -96,26 +104,19 @@ function App(){
    zip.file('contents.json',JSON.stringify(manifest,null,2));
    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
    const file=new File([blob],(packName.trim().replace(/[^a-z0-9_-]/gi,'_')||'stickers')+'.zip',{type:'application/zip'});
-   const downloadPackage=()=>{
-    const url=URL.createObjectURL(blob),a=document.createElement('a');
-    a.href=url;a.download=file.name;a.style.display='none';
-    document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
-   };
+   setPendingPackage({blob,name:file.name});
    if(navigator.share&&navigator.canShare?.({files:[file]})){
     try{
      await navigator.share({title:packName,text:'Paquete de stickers animados con sonido para Sticker Audio Studio',files:[file]});
-     setPackStatus('Paquete compartido. Elige Sticker Audio Studio en el menú de Android para importarlo y agregarlo a WhatsApp.');
+     setPendingPackage(null);setPackStatus('Paquete compartido. Elige Sticker Audio Studio en el menú de Android para importarlo y agregarlo a WhatsApp.');
     }catch(shareError){
-     if(shareError?.name==='AbortError'){setPackStatus('Compartir cancelado. El paquete sigue disponible para volver a prepararlo.');}
+     if(shareError?.name==='AbortError'){setPackStatus('Compartir cancelado. El ZIP está preparado; puedes descargarlo con el botón de abajo.');}
      else if(shareError?.name==='NotAllowedError'||shareError?.name==='SecurityError'||/permission denied|not allowed|user activation/i.test(shareError?.message||'')){
-      downloadPackage();
-      setPackStatus('Android bloqueó el menú de compartir. El paquete ZIP se descargó automáticamente; ábrelo desde Descargas y compártelo con Sticker Audio Studio.');
+      setPackStatus('Android bloqueó el menú de compartir. El paquete está preparado; pulsa Descargar ZIP y luego ábrelo desde Descargas con Sticker Audio Studio.');
      }else throw shareError;
     }
    }else{
-    downloadPackage();
-    setPackStatus('Paquete ZIP descargado. Ábrelo desde Descargas y compártelo con Sticker Audio Studio para importarlo.');
+    setPackStatus('Tu navegador no permite compartir archivos directamente. Pulsa Descargar ZIP y después ábrelo desde Descargas con Sticker Audio Studio.');
    }
   }catch(e){if(e?.name==='AbortError')setPackStatus('Compartir cancelado.');else setPackStatus('No se pudo preparar el paquete: '+(e?.message||String(e)));}
   finally{setPackBusy(false);}
@@ -138,7 +139,7 @@ function App(){
  <div className="collection-head"><b>{stickers.length} / 30 stickers</b><small>Se necesitan 3 para importar un paquete.</small></div>
  {stickers.length===0?<div className="empty-collection">Todavía no hay stickers guardados. Crea el primero arriba.</div>:<div className="sticker-grid">{stickers.map((s,i)=><article className="sticker-card" key={s.id}><img src={s.imageUrl} alt={s.name}/><b>{s.name}</b><small><Volume2/> Audio asociado · {(s.imageBlob.size/1024).toFixed(0)} KB WebP</small><button onClick={()=>removeSticker(s.id)}><Trash2/> Eliminar</button></article>)}</div>}
  <Step n="05" title="Crea tu paquete para WhatsApp" desc="Todos los elementos serán stickers animados y cada uno llevará su propio audio."/>
- <div className="export"><label className="field-label">Nombre del paquete</label><input className="text-field" value={packName} onChange={e=>setPackName(e.target.value)} maxLength="128"/><div className="native-note"><b>{stickers.length<3?'Faltan '+(3-stickers.length)+' stickers':'Paquete listo para preparar'}</b><p>WhatsApp exige de 3 a 30 stickers animados por paquete. La aplicación Android complementaria recibe el paquete y lo registra mediante el ContentProvider oficial.</p></div><button className="create-button" disabled={packBusy||stickers.length<3||stickers.length>30} onClick={createPackage}>{packBusy?<><LoaderCircle className="spin"/> Preparando paquete…</>:<><PackagePlus/> Compartir paquete con Sticker Audio Studio</>}</button>{packStatus&&<p className="success"><Check/> {packStatus}</p>}</div>
+ <div className="export"><label className="field-label">Nombre del paquete</label><input className="text-field" value={packName} onChange={e=>setPackName(e.target.value)} maxLength="128"/><div className="native-note"><b>{stickers.length<3?'Faltan '+(3-stickers.length)+' stickers':'Paquete listo para preparar'}</b><p>WhatsApp exige de 3 a 30 stickers animados por paquete. La aplicación Android complementaria recibe el paquete y lo registra mediante el ContentProvider oficial.</p></div><button className="create-button" disabled={packBusy||stickers.length<3||stickers.length>30} onClick={createPackage}>{packBusy?<><LoaderCircle className="spin"/> Preparando paquete…</>:<><PackagePlus/> Compartir paquete con Sticker Audio Studio</>}</button>{packStatus&&<p className="success"><Check/> {packStatus}</p>}{pendingPackage&&<button className="audio-pick" onClick={downloadPendingPackage}><i><Download/></i><span><b>Descargar paquete ZIP</b><small>Descarga manual iniciada por ti para evitar el bloqueo de Android.</small></span><Download/></button>}</div>
  </section><footer><b><AudioLines/> Sticker Audio Studio</b><p>Los videos, sonidos y stickers se procesan y guardan localmente en tu navegador.</p><small>Proyecto independiente, no afiliado a WhatsApp, Meta ni TikTok.</small></footer></main>;
 }
 function Step({n,title,desc}){return <div className="step"><span>{n}</span><div><h2>{title}</h2><p>{desc}</p></div></div>}
