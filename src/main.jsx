@@ -15,17 +15,17 @@ async function dbPut(value){const db=await openDB();return new Promise((resolve,
 async function dbDelete(id){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
 const makeId=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 function App(){
- const[video,setVideo]=useState(null),[audio,setAudio]=useState(null),[videoUrl,setVideoUrl]=useState(''),[audioUrl,setAudioUrl]=useState(''),[tiktok,setTiktok]=useState(''),[embedUrl,setEmbedUrl]=useState(''),[duration,setDuration]=useState(5),[start,setStart]=useState(0),[audioStart,setAudioStart]=useState(0),[videoDuration,setVideoDuration]=useState(30),[audioDuration,setAudioDuration]=useState(30),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[error,setError]=useState(''),[stickerName,setStickerName]=useState('Mi sticker'),[stickers,setStickers]=useState([]),[packName,setPackName]=useState('Mis stickers con sonido'),[packBusy,setPackBusy]=useState(false),[packStatus,setPackStatus]=useState('');
- const ffmpegRef=useRef(null),videoInput=useRef(null),audioInput=useRef(null),ffmpegLog=useRef('');
+ const[video,setVideo]=useState(null),[batchVideos,setBatchVideos]=useState([]),[audio,setAudio]=useState(null),[videoUrl,setVideoUrl]=useState(''),[audioUrl,setAudioUrl]=useState(''),[tiktok,setTiktok]=useState(''),[embedUrl,setEmbedUrl]=useState(''),[duration,setDuration]=useState(5),[start,setStart]=useState(0),[audioStart,setAudioStart]=useState(0),[videoDuration,setVideoDuration]=useState(30),[audioDuration,setAudioDuration]=useState(30),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[error,setError]=useState(''),[stickerName,setStickerName]=useState('Mi sticker'),[stickers,setStickers]=useState([]),[packName,setPackName]=useState('Mis stickers con sonido'),[packBusy,setPackBusy]=useState(false),[packStatus,setPackStatus]=useState('');
+ const ffmpegRef=useRef(null),videoInput=useRef(null),audioInput=useRef(null),ffmpegLog=useRef(''),batchInput=useRef(null);
  useEffect(()=>{dbAll().then(rows=>setStickers(rows.map(x=>({...x,imageUrl:URL.createObjectURL(x.imageBlob)})))).catch(e=>setError('No se pudo abrir la colección local: '+e.message));},[]);
  useEffect(()=>{return()=>[videoUrl,audioUrl].forEach(u=>u&&URL.revokeObjectURL(u));},[videoUrl,audioUrl]);
  const chooseVideo=f=>{if(!f)return;if(mediaKind(f)!=='video')return setError('Para que todos los stickers sean animados, importa un video.');setVideo(f);setVideoUrl(URL.createObjectURL(f));setStart(0);setVideoDuration(30);if(videoInput.current)videoInput.current.value='';setError('');setStatus('');};
+ const chooseBatchVideos=files=>{const picked=Array.from(files||[]).filter(f=>mediaKind(f)==='video');setBatchVideos(picked.slice(0,2));if(picked.length>2)setError('Solo puedes añadir dos videos adicionales.');else setError('');if(batchInput.current)batchInput.current.value='';};
  const chooseAudio=f=>{if(!f)return;if(!f.type.startsWith('audio/'))return setError('Selecciona un archivo de audio.');setAudio(f);setAudioUrl(URL.createObjectURL(f));setAudioStart(0);setAudioDuration(30);if(audioInput.current)audioInput.current.value='';setError('');};
  const previewTikTok=async()=>{try{const raw=tiktok.trim();if(!raw)throw new Error('Pega un enlace de TikTok.');const u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);if(!/(^|\.)tiktok\.com$/i.test(u.hostname))throw new Error('El enlace no pertenece a TikTok.');let id=u.pathname.match(/\/video\/(\d+)/)?.[1];if(!id){setStatus('Resolviendo enlace público de TikTok…');const response=await fetch('https://www.tiktok.com/oembed?url='+encodeURIComponent(u.href));if(!response.ok)throw new Error('TikTok no pudo resolver este enlace.');const data=await response.json();id=String(data.html||'').match(/video\/(\d+)/)?.[1]||String(data.embed_product_id||'').match(/(\d+)/)?.[1];}if(!id)throw new Error('No se encontró un video público.');setEmbedUrl('https://www.tiktok.com/embed/v2/'+id);setError('');setStatus('');}catch(e){setStatus('');setError((e.message||'No se pudo abrir el enlace.')+' La vista previa no descarga el video; importa el archivo de video guardado en tu dispositivo.');}};
  const load=async()=>{if(ffmpegRef.current)return ffmpegRef.current;const f=new FFmpeg();f.on('log',({message})=>{ffmpegLog.current=(ffmpegLog.current+'\n'+message).slice(-1800);});f.on('progress',({progress:p})=>{setProgress(Math.max(15,Math.min(92,15+Math.round(p*75))));});setStatus('Preparando motor multimedia…');await f.load({coreURL:await toBlobURL(CORE+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(CORE+'/ffmpeg-core.wasm','application/wasm')});ffmpegRef.current=f;return f;};
- const createSticker=async()=>{
-  if(!video)return setError('Selecciona un video para crear el sticker animado.');
-  setLoading(true);setProgress(2);setError('');setStatus('Preparando animación WebP y audio…');
+ const createOneSticker=async(video,index,total)=>{
+  setProgress(2);setError('');setStatus('Preparando sticker '+(index+1)+' de '+total+'…');
   const id=makeId(),iv='source.'+(video.name.split('.').pop()||'mp4'),ia=audio?'sound-source.'+(audio.name.split('.').pop()||'mp3'):null,webp='sticker.webp',sound='sound.m4a',tray='tray.png';
   let f=null;
   try{
@@ -40,7 +40,7 @@ function App(){
     while(candidate>=1){
      try{await f.deleteFile(webp)}catch{}
      const videoArgs=['-ss',String(start),'-t',String(candidate),'-i',iv];
-     code=await f.exec([...videoArgs,'-vf',`scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,fps=${profile.fps},format=yuva420p`,'-an','-c:v','libwebp','-lossless','0','-q:v',String(profile.q),'-compression_level','6','-loop','0','-t',String(candidate),'-y',webp]);
+     let code=await f.exec([...videoArgs,'-vf',`scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,fps=${profile.fps},format=yuva420p`,'-an','-c:v','libwebp','-lossless','0','-q:v',String(profile.q),'-compression_level','6','-loop','0','-t',String(candidate),'-y',webp]);
      if(code!==0)throw new Error('No se pudo codificar la animación WebP.');
      image=await f.readFile(webp);
      if(image.length<=sizeLimit){finalDuration=Number(candidate.toFixed(2));fit=true;break;}
@@ -64,10 +64,24 @@ function App(){
    code=await f.exec(['-ss',String(start),'-i',iv,'-frames:v','1','-vf','scale=96:96:force_original_aspect_ratio=decrease,pad=96:96:(ow-iw)/2:(oh-ih)/2:color=0x00000000','-y',tray]);
    if(code!==0)throw new Error('No se pudo crear la portada del paquete.');
    const trayData=await f.readFile(tray);if(trayData.length>50*1024)throw new Error('La portada supera el límite de 50 KB.');
-   const record={id,name:stickerName.trim().slice(0,60)||'Sticker '+(stickers.length+1),imageBlob:new Blob([image],{type:'image/webp'}),soundBlob:new Blob([soundData],{type:'audio/mp4'}),trayBlob:new Blob([trayData],{type:'image/png'}),duration:Number(finalDuration),createdAt:Date.now()};
+   const record={id,name:(stickerName.trim().slice(0,48)||'Sticker')+(total>1?' '+(index+1):''),imageBlob:new Blob([image],{type:'image/webp'}),soundBlob:new Blob([soundData],{type:'audio/mp4'}),trayBlob:new Blob([trayData],{type:'image/png'}),duration:Number(finalDuration),createdAt:Date.now()};
    await dbPut(record);setStickers(prev=>[...prev,{...record,imageUrl:URL.createObjectURL(record.imageBlob)}]);setProgress(100);setStatus('Sticker animado con sonido guardado en tu colección.');
-  }catch(e){console.error(e,ffmpegLog.current);setError('No se pudo crear el sticker: '+(e?.message||String(e)).slice(0,380));setStatus('');}
-  finally{if(f)for(const n of [iv,ia,webp,sound,tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}setLoading(false);}
+  }catch(e){console.error(e,ffmpegLog.current);throw new Error('Sticker '+(index+1)+': '+(e?.message||String(e)).slice(0,300));}
+  finally{if(f)for(const n of [iv,ia,webp,sound,tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}}
+ };
+ const createSticker=async()=>{
+  const queue=[video,...batchVideos].filter(Boolean).slice(0,3);
+  if(!queue.length)return setError('Selecciona al menos un video.');
+  setLoading(true);setProgress(0);setError('');setStatus('Iniciando creación de '+queue.length+' stickers…');
+  const created=[];const failures=[];
+  for(let i=0;i<queue.length;i++){
+   try{await createOneSticker(queue[i],i,queue.length);created.push(queue[i].name);setProgress(Math.round(((i+1)/queue.length)*100));setStatus('Sticker '+(i+1)+' de '+queue.length+' creado.');}
+   catch(e){failures.push(e.message);}
+  }
+  setBatchVideos([]);if(batchInput.current)batchInput.current.value='';
+  setLoading(false);
+  if(failures.length){setError('Se crearon '+created.length+' de '+queue.length+'. '+failures.join(' | '));setStatus('');}
+  else setStatus('Se crearon y guardaron '+created.length+' stickers en tu colección.');
  };
  const removeSticker=async id=>{const found=stickers.find(x=>x.id===id);if(found?.imageUrl)URL.revokeObjectURL(found.imageUrl);await dbDelete(id);setStickers(s=>s.filter(x=>x.id!==id));setPackStatus('Sticker eliminado de la colección.');};
  const createPackage=async()=>{
@@ -91,7 +105,7 @@ function App(){
  <section className="hero"><label><Sparkles size={14}/> CREADOR DE STICKERS ANIMADOS CON AUDIO</label><h1>Tu momento favorito.<br/><strong>Con su propio sonido.</strong></h1><p>Crea cada sticker por separado, guárdalo en tu colección y reúne de 3 a 30 para agregar un paquete a WhatsApp.</p><div className="trust"><span><ShieldCheck/> Procesamiento en tu navegador</span><span><Film/> WebP animado</span><span><Volume2/> Audio individual</span></div></section>
  <section className="work">
  <Step n="01" title="Importa un video" desc="Cada sticker debe tener animación. El enlace de TikTok permite vista previa; para editar, importa el video guardado en tu dispositivo."/>
- <div className="grid"><button className="pick" onClick={()=>videoInput.current.click()}><i><Film/></i><b>{video?.name||'Video para animar'}</b><small>{video?'Toca para cambiar':'MP4, MOV, WebM'}</small><span><Upload/> Seleccionar video</span></button><input ref={videoInput} hidden type="file" accept="video/*" onChange={e=>chooseVideo(e.target.files?.[0])}/><div className="pick"><i><Link2/></i><b>Vista previa de TikTok</b><small>Enlaces completos y cortos públicos.</small><div className="url"><input value={tiktok} onChange={e=>setTiktok(e.target.value)} placeholder="https://vm.tiktok.com/..."/><button onClick={previewTikTok}><ChevronRight/></button></div></div></div>
+ <div className="grid"><button className="pick" onClick={()=>videoInput.current.click()}><i><Film/></i><b>{video?.name||'Video para animar'}</b><small>{video?'Toca para cambiar':'MP4, MOV, WebM'}</small><span><Upload/> Seleccionar video</span></button><input ref={videoInput} hidden type="file" accept="video/*" onChange={e=>chooseVideo(e.target.files?.[0])}/><button className="audio-pick" onClick={()=>batchInput.current.click()}><i><Plus/></i><span><b>Añadir hasta 2 videos más</b><small>{batchVideos.length} adicionales seleccionados · máximo 3 stickers por tanda</small></span><Upload/></button><input ref={batchInput} hidden type="file" accept="video/*" multiple onChange={e=>chooseBatchVideos(e.target.files)}/>{batchVideos.length>0&&<div className="native-note"><b>Videos adicionales</b><p>{batchVideos.map(f=>f.name).join(' · ')}</p></div>}<div className="pick"><i><Link2/></i><b>Vista previa de TikTok</b><small>Enlaces completos y cortos públicos.</small><div className="url"><input value={tiktok} onChange={e=>setTiktok(e.target.value)} placeholder="https://vm.tiktok.com/..."/><button onClick={previewTikTok}><ChevronRight/></button></div></div></div>
  {embedUrl&&<div className="embed"><div>Vista previa de TikTok <button onClick={()=>setEmbedUrl('')}><X/></button></div><iframe src={embedUrl} title="Vista previa TikTok" allow="encrypted-media; fullscreen"/><p>La vista previa no descarga el video. Guarda el video con las opciones disponibles en TikTok e impórtalo arriba.</p></div>}
  {video&&<div className="preview"><div className="row"><b><Check/> Video seleccionado</b><button className="remove" onClick={()=>{setVideo(null);setVideoUrl('');}}>Quitar</button></div><video src={videoUrl} controls playsInline onLoadedMetadata={e=>{const d=Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:30;setVideoDuration(Math.max(1,d));setStart(v=>Math.min(v,Math.max(0,d-0.5)));}}/><Range label="Duración de la animación" value={duration} min="1" max="10" step=".5" onChange={setDuration} suffix="s"/><Range label="Inicio del video" value={Math.min(start,Math.max(0,videoDuration-0.1))} min="0" max={Math.max(0,videoDuration-0.1)} step=".1" onChange={setStart} suffix="s"/></div>}
  <Step n="02" title="Asocia el audio" desc="Puedes usar el sonido original del video o seleccionar una pista para este sticker."/>
@@ -99,7 +113,7 @@ function App(){
  {audio&&<div className="preview"><div className="row"><b><Volume2/> Audio seleccionado</b><button className="remove" onClick={()=>{setAudio(null);setAudioUrl('');}}>Usar audio del video</button></div><audio src={audioUrl} controls onLoadedMetadata={e=>{const d=Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:30;setAudioDuration(Math.max(1,d));setAudioStart(v=>Math.min(v,Math.max(0,d-0.1)));}}/><Range label="Inicio del audio" value={Math.min(audioStart,Math.max(0,audioDuration-0.1))} min="0" max={Math.max(0,audioDuration-0.1)} step=".1" onChange={setAudioStart} suffix="s"/></div>}
  <Step n="03" title="Guarda un sticker individual" desc="Se generan dos archivos compatibles: animación WebP y sonido M4A. No se crea un MP4 final."/>
  <div className="export"><label className="field-label">Nombre del sticker</label><input className="text-field" value={stickerName} onChange={e=>setStickerName(e.target.value)} maxLength="60" placeholder="Ej. Risa con sonido"/><div className="native-note"><b>Validación automática</b><p>WebP animado 512 × 512, máximo 500 KB y hasta 10 segundos. Audio AAC M4A, máximo 1 MB y hasta 10 segundos. Se guarda localmente en este navegador.</p></div>
- <button className="create-button" disabled={loading||!video} onClick={createSticker}>{loading?<><LoaderCircle className="spin"/> Creando sticker…</>:<><Plus/> Crear y guardar sticker</>}</button>
+ <button className="create-button" disabled={loading||(!video&&!batchVideos.length)} onClick={createSticker}>{loading?<><LoaderCircle className="spin"/> Creando sticker…</>:<><Plus/> Crear stickers seleccionados en lote</>}</button>
  {loading&&<div className="progress-wrap"><div className="progress-track"><span style={{width:progress+'%'}}/></div><small>{status} · {progress}%</small></div>}{error&&<p className="error">{error}</p>}{!loading&&status&&<p className="success"><Check/> {status}</p>}</div>
  <Step n="04" title="Tu colección" desc="Cada sticker se conserva por separado en este dispositivo."/>
  <div className="collection-head"><b>{stickers.length} / 30 stickers</b><small>Se necesitan 3 para importar un paquete.</small></div>
