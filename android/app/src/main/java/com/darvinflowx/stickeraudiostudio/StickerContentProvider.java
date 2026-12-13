@@ -59,7 +59,14 @@ public class StickerContentProvider extends ContentProvider {
     }
     @Override public String getType(Uri uri){
         int m=MATCHER.match(uri);
-        if(m==ASSET){String n=uri.getLastPathSegment();if(n.endsWith(".webp"))return "image/webp";if(n.endsWith(".png"))return "image/png";if(n.endsWith(".m4a"))return "audio/mp4";return "audio/ogg";}
+        if(m==ASSET){
+            String n=uri.getLastPathSegment();
+            if(n.endsWith(".webp"))return "image/webp";
+            if(n.endsWith(".png"))return "image/png";
+            if(n.endsWith(".opus"))return "audio/ogg";
+            if(n.endsWith(".m4a"))return "audio/mp4";
+            return null;
+        }
         if(m==METADATA)return "vnd.android.cursor.dir/vnd."+BuildConfig.CONTENT_PROVIDER_AUTHORITY+".metadata";
         if(m==ONE_PACK)return "vnd.android.cursor.item/vnd."+BuildConfig.CONTENT_PROVIDER_AUTHORITY+".metadata";
         if(m==STICKERS)return "vnd.android.cursor.dir/vnd."+BuildConfig.CONTENT_PROVIDER_AUTHORITY+".stickers";
