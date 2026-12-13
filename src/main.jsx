@@ -14,6 +14,7 @@ async function dbAll(){const db=await openDB();return new Promise((resolve,rejec
 async function dbPut(value){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
 async function dbDelete(id){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
 const makeId=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
+const ascii=(bytes,start=0,length=4)=>String.fromCharCode(...Array.from(bytes.slice(start,start+length)));
 function App(){
  const[video,setVideo]=useState(null),[batchVideos,setBatchVideos]=useState([]),[audio,setAudio]=useState(null),[videoUrl,setVideoUrl]=useState(''),[audioUrl,setAudioUrl]=useState(''),[tiktok,setTiktok]=useState(''),[embedUrl,setEmbedUrl]=useState(''),[duration,setDuration]=useState(5),[start,setStart]=useState(0),[audioStart,setAudioStart]=useState(0),[videoDuration,setVideoDuration]=useState(30),[audioDuration,setAudioDuration]=useState(30),[loading,setLoading]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[error,setError]=useState(''),[stickerName,setStickerName]=useState('Mi sticker'),[stickers,setStickers]=useState([]),[packName,setPackName]=useState('Mis stickers con sonido'),[packBusy,setPackBusy]=useState(false),[packStatus,setPackStatus]=useState(''),[pendingPackage,setPendingPackage]=useState(null);
  const ffmpegRef=useRef(null),videoInput=useRef(null),audioInput=useRef(null),ffmpegLog=useRef(''),batchInput=useRef(null);
@@ -26,10 +27,11 @@ function App(){
  const load=async()=>{if(ffmpegRef.current)return ffmpegRef.current;const f=new FFmpeg();f.on('log',({message})=>{ffmpegLog.current=(ffmpegLog.current+'\n'+message).slice(-1800);});f.on('progress',({progress:p})=>{setProgress(Math.max(15,Math.min(92,15+Math.round(p*75))));});setStatus('Preparando motor multimedia…');await f.load({coreURL:await toBlobURL(CORE+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(CORE+'/ffmpeg-core.wasm','application/wasm')});ffmpegRef.current=f;return f;};
  const createOneSticker=async(video,index,total)=>{
   setProgress(2);setError('');setStatus('Preparando sticker '+(index+1)+' de '+total+'…');
-  const id=makeId(),iv='source.'+(video.name.split('.').pop()||'mp4'),ia=audio?'sound-source.'+(audio.name.split('.').pop()||'mp3'):null,webp='sticker.webp',sound='sound.m4a',tray='tray.png';
+  const id=makeId(),iv='source.'+(video.name.split('.').pop()||'mp4'),ia=audio?'sound-source.'+(audio.name.split('.').pop()||'mp3'):null,webp='sticker.webp',tray='tray.png';
+  let sound='sound.opus',soundFormat='opus';
   let f=null,code=0;
   try{
-   f=await load();for(const n of [iv,ia,webp,sound,tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}
+   f=await load();for(const n of [iv,ia,webp,'sound.opus','sound.m4a',tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}
    await f.writeFile(iv,await fetchFile(video));if(audio)await f.writeFile(ia,await fetchFile(audio));
    setProgress(18);setStatus('Codificando WebP y ajustando automáticamente la duración al límite de 500 KB…');
    const profiles=[{fps:15,q:55},{fps:12,q:42},{fps:10,q:34},{fps:8,q:28}];
@@ -53,21 +55,31 @@ function App(){
    if(!fit)throw new Error('No se pudo ajustar la animación al límite de 500 KB ni reduciendo automáticamente la duración hasta 1 segundo. Prueba con un video de menor complejidad visual.');
    const videoArgs=['-ss',String(start),'-t',String(finalDuration),'-i',iv];
    if(finalDuration<Number(duration)){setDuration(finalDuration);setStatus('Duración ajustada automáticamente a '+finalDuration.toFixed(1)+' s para respetar el límite de 500 KB.');}
-   setProgress(55);setStatus('Generando el sonido compatible M4A…');
+   setProgress(55);setStatus('Generando audio Opus optimizado…');
    const audioInputArgs=audio?['-ss',String(audioStart),'-t',String(finalDuration),'-i',ia]:[];
    const map=audio?['-map','1:a:0']:['-map','0:a:0'];
    const inputs=audio?[...videoArgs,...audioInputArgs]:videoArgs;
-   code=await f.exec([...inputs,...map,'-vn','-t',String(finalDuration),'-ac','1','-ar','48000','-af','loudnorm=I=-16:TP=-1.5:LRA=11','-c:a','aac','-b:a','64k','-use_editlist','0','-map_metadata','-1','-y',sound]);
-   if(code!==0)throw new Error('El video no contiene audio legible. Añade un archivo de audio para este sticker.');
-   const soundData=await f.readFile(sound);if(!soundData?.length||soundData.length>1000000)throw new Error('El audio generado supera 1 MB o está vacío.');
+   const audioBase=[...inputs,...map,'-vn','-t',String(finalDuration),'-ac','1','-ar','48000','-af','loudnorm=I=-16:TP=-1.5:LRA=11','-map_metadata','-1'];
+   code=await f.exec([...audioBase,'-c:a','libopus','-b:a','32k','-vbr','on','-compression_level','10','-y',sound]);
+   if(code!==0){
+    try{await f.deleteFile(sound)}catch{}
+    sound='sound.m4a';soundFormat='m4a';
+    setStatus('Este motor no dispone de codificación Opus. Generando M4A AAC compatible…');
+    code=await f.exec([...audioBase,'-c:a','aac','-b:a','64k','-use_editlist','0','-y',sound]);
+   }
+   if(code!==0)throw new Error('No se pudo codificar el audio. Comprueba que el video tenga sonido o selecciona una pista externa.');
+   const soundData=await f.readFile(sound);
+   if(!soundData?.length||soundData.length>1000000)throw new Error('El audio generado supera 1 MB o está vacío.');
+   if(soundFormat==='opus'&&ascii(soundData)!=='OggS')throw new Error('El codificador Opus no generó un contenedor Ogg válido.');
+   if(soundFormat==='m4a'&&ascii(soundData,4,4)!=='ftyp')throw new Error('El codificador AAC no generó un contenedor MP4/M4A válido.');
    setProgress(82);setStatus('Creando icono de portada y validando…');
    code=await f.exec(['-ss',String(start),'-i',iv,'-frames:v','1','-vf','scale=96:96:force_original_aspect_ratio=decrease,pad=96:96:(ow-iw)/2:(oh-ih)/2:color=0x00000000','-y',tray]);
    if(code!==0)throw new Error('No se pudo crear la portada del paquete.');
    const trayData=await f.readFile(tray);if(trayData.length>50*1024)throw new Error('La portada supera el límite de 50 KB.');
-   const record={id,name:(stickerName.trim().slice(0,48)||'Sticker')+(total>1?' '+(index+1):''),imageBlob:new Blob([image],{type:'image/webp'}),soundBlob:new Blob([soundData],{type:'audio/mp4'}),trayBlob:new Blob([trayData],{type:'image/png'}),duration:Number(finalDuration),createdAt:Date.now()};
+   const record={id,name:(stickerName.trim().slice(0,48)||'Sticker')+(total>1?' '+(index+1):''),imageBlob:new Blob([image],{type:'image/webp'}),soundBlob:new Blob([soundData],{type:soundFormat==='opus'?'audio/ogg':'audio/mp4'}),soundFormat,trayBlob:new Blob([trayData],{type:'image/png'}),duration:Number(finalDuration),createdAt:Date.now()};
    await dbPut(record);setStickers(prev=>[...prev,{...record,imageUrl:URL.createObjectURL(record.imageBlob)}]);setProgress(100);setStatus('Sticker animado con sonido guardado en tu colección.');
   }catch(e){console.error(e,ffmpegLog.current);throw new Error('Sticker '+(index+1)+': '+(e?.message||String(e)).slice(0,300));}
-  finally{if(f)for(const n of [iv,ia,webp,sound,tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}}
+  finally{if(f)for(const n of [iv,ia,webp,'sound.opus','sound.m4a',tray].filter(Boolean)){try{await f.deleteFile(n)}catch{}}}
  };
  const createSticker=async()=>{
   const queue=[video,...batchVideos].filter(Boolean).slice(0,3);
@@ -98,7 +110,7 @@ function App(){
   setPackBusy(true);setPackStatus('Preparando paquete compatible…');
   try{
    const zip=new JSZip(),entries=[];
-   for(let i=0;i<stickers.length;i++){const s=stickers[i],imageName='sticker_'+(i+1)+'.webp',soundName='sound_'+(i+1)+'.m4a';if(s.imageBlob.size>500*1024||s.soundBlob.size>1000000)throw new Error('El sticker '+s.name+' supera los límites de WhatsApp.');zip.file(imageName,s.imageBlob);zip.file(soundName,s.soundBlob);entries.push({image_file:imageName,emojis:['✨'],accessibility_text:s.name.slice(0,255),sound_file:soundName});}
+   for(let i=0;i<stickers.length;i++){const s=stickers[i],imageName='sticker_'+(i+1)+'.webp',soundFormat=s.soundFormat==='opus'?'opus':'m4a',soundName='sound_'+(i+1)+'.'+soundFormat;if(s.imageBlob.size>500*1024||s.soundBlob.size>1000000)throw new Error('El sticker '+s.name+' supera los límites de WhatsApp.');const signature= new Uint8Array(await s.soundBlob.slice(0,12).arrayBuffer());if(soundFormat==='opus'&&ascii(signature)!=='OggS')throw new Error('El audio Opus de '+s.name+' no contiene una cabecera Ogg válida.');if(soundFormat==='m4a'&&ascii(signature,4,4)!=='ftyp')throw new Error('El audio M4A de '+s.name+' no contiene una cabecera MP4 válida.');zip.file(imageName,s.imageBlob);zip.file(soundName,s.soundBlob);entries.push({image_file:imageName,emojis:['✨'],accessibility_text:s.name.slice(0,255),sound_file:soundName});}
    zip.file('tray.png',stickers[0].trayBlob);
    const manifest={sticker_packs:[{identifier:'sax_'+Date.now().toString(36),name:packName.trim().slice(0,128)||'Mis stickers',publisher:'Sticker Audio Studio',tray_image_file:'tray.png',image_data_version:String(Date.now()),animated_sticker_pack:true,stickers:entries}]};
    zip.file('contents.json',JSON.stringify(manifest,null,2));
@@ -150,8 +162,8 @@ function App(){
  <Step n="02" title="Asocia el audio" desc="Puedes usar el sonido original del video o seleccionar una pista para este sticker."/>
  <button className="audio-pick" onClick={()=>audioInput.current.click()}><i><Music2/></i><span><b>{audio?.name||'Usar audio original del video'}</b><small>{audio?'Audio externo seleccionado · toca para cambiar':'Opcional: sustituye el audio del video por otra pista'}</small></span><Upload/></button><input ref={audioInput} hidden type="file" accept="audio/*" onChange={e=>chooseAudio(e.target.files?.[0])}/>
  {audio&&<div className="preview"><div className="row"><b><Volume2/> Audio seleccionado</b><button className="remove" onClick={()=>{setAudio(null);setAudioUrl('');}}>Usar audio del video</button></div><audio src={audioUrl} controls onLoadedMetadata={e=>{const d=Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:30;setAudioDuration(Math.max(1,d));setAudioStart(v=>Math.min(v,Math.max(0,d-0.1)));}}/><Range label="Inicio del audio" value={Math.min(audioStart,Math.max(0,audioDuration-0.1))} min="0" max={Math.max(0,audioDuration-0.1)} step=".1" onChange={setAudioStart} suffix="s"/></div>}
- <Step n="03" title="Guarda un sticker individual" desc="Se generan dos archivos compatibles: animación WebP y sonido M4A. No se crea un MP4 final."/>
- <div className="export"><label className="field-label">Nombre del sticker</label><input className="text-field" value={stickerName} onChange={e=>setStickerName(e.target.value)} maxLength="60" placeholder="Ej. Risa con sonido"/><div className="native-note"><b>Validación automática</b><p>WebP animado 512 × 512, máximo 500 KB y hasta 10 segundos. Audio AAC M4A, máximo 1 MB y hasta 10 segundos. Se guarda localmente en este navegador.</p></div>
+ <Step n="03" title="Guarda un sticker individual" desc="Se generan dos archivos compatibles: animación WebP y sonido Opus optimizado (M4A AAC automático como alternativa). No se crea un MP4 final."/>
+ <div className="export"><label className="field-label">Nombre del sticker</label><input className="text-field" value={stickerName} onChange={e=>setStickerName(e.target.value)} maxLength="60" placeholder="Ej. Risa con sonido"/><div className="native-note"><b>Validación automática</b><p>WebP animado 512 × 512, máximo 500 KB y hasta 10 segundos. Audio Opus/Ogg recomendado (M4A AAC como alternativa), máximo 1 MB y hasta 10 segundos. Se guarda localmente en este navegador.</p></div>
  <button className="create-button" disabled={loading||(!video&&!batchVideos.length)} onClick={createSticker}>{loading?<><LoaderCircle className="spin"/> Creando sticker…</>:<><Plus/> Crear {Math.min(3,(video?1:0)+batchVideos.length)} sticker(s) en lote</>}</button>
  {loading&&<div className="progress-wrap"><div className="progress-track"><span style={{width:progress+'%'}}/></div><small>{status} · {progress}%</small></div>}{error&&<p className="error">{error}</p>}{!loading&&status&&<p className="success"><Check/> {status}</p>}</div>
  <Step n="04" title="Tu colección" desc="Cada sticker se conserva por separado en este dispositivo."/>
