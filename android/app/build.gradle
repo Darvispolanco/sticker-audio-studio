@@ -7,7 +7,7 @@ android {
         applicationId 'com.darvinflowx.stickeraudiostudio'
         minSdk 23
         targetSdk 35
-        versionCode (System.getenv('ANDROID_VERSION_CODE') ?: '2').toInteger()
+        versionCode (1000 + (System.getenv('ANDROID_VERSION_CODE') ?: '1').toInteger())
         versionName (System.getenv('ANDROID_VERSION_NAME') ?: '1.1.0')
         buildConfigField 'String', 'CONTENT_PROVIDER_AUTHORITY', '"com.darvinflowx.stickeraudiostudio.stickercontentprovider"'
     }
