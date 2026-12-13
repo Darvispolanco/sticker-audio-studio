@@ -100,6 +100,13 @@ public class MainActivity extends Activity {
             @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return assetLoader.shouldInterceptRequest(request.getUrl());
             }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if ("https".equals(uri.getScheme()) && "appassets.androidplatform.net".equals(uri.getHost())) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
+                catch (ActivityNotFoundException ignored) { Toast.makeText(MainActivity.this, "No hay una aplicación para abrir este enlace.", Toast.LENGTH_SHORT).show(); }
+                return true;
+            }
         });
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
