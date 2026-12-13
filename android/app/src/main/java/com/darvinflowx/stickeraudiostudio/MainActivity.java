@@ -52,7 +52,6 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleImport(intent);
-        renderPacks();
     }
 
     private void showUi() {
@@ -182,8 +181,8 @@ public class MainActivity extends Activity {
                 try (FileOutputStream out = new FileOutputStream(incoming)) { out.write(bytes); }
                 importZipFile(incoming);
                 runOnUiThread(() -> {
-                    Toast.makeText(MainActivity.this, "Paquete importado. Ya puedes agregarlo a WhatsApp.", Toast.LENGTH_LONG).show();
-                    renderPacks();
+                    Toast.makeText(MainActivity.this, "Paquete listo. Pulsa «Agregar paquete a WhatsApp».", Toast.LENGTH_LONG).show();
+                    showPacks();
                 });
                 return "OK";
             } catch (Exception e) {
@@ -202,8 +201,8 @@ public class MainActivity extends Activity {
         if (uri == null) return;
         try {
             importZip(uri);
-            Toast.makeText(this, "Paquete importado. Ya puedes agregarlo a WhatsApp.", Toast.LENGTH_LONG).show();
-            renderPacks();
+            Toast.makeText(this, "Paquete listo. Pulsa «Agregar paquete a WhatsApp».", Toast.LENGTH_LONG).show();
+            showPacks();
         } catch (Exception e) {
             Toast.makeText(this, "No se pudo importar: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
