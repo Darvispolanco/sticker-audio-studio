@@ -51,6 +51,7 @@ function App(){
     if(fit)break;
    }
    if(!fit)throw new Error('No se pudo ajustar la animación al límite de 500 KB ni reduciendo automáticamente la duración hasta 1 segundo. Prueba con un video de menor complejidad visual.');
+   const videoArgs=['-ss',String(start),'-t',String(finalDuration),'-i',iv];
    if(finalDuration<Number(duration)){setDuration(finalDuration);setStatus('Duración ajustada automáticamente a '+finalDuration.toFixed(1)+' s para respetar el límite de 500 KB.');}
    setProgress(55);setStatus('Generando el sonido compatible M4A…');
    const audioInputArgs=audio?['-ss',String(audioStart),'-t',String(finalDuration),'-i',ia]:[];
